@@ -2,9 +2,10 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081820";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081820";
-import { FORMATOS } from "./formatos.js?v=202612081820";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081826";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081826";
+import { rolarDado, jogarMoeda, iconeDado } from "./rolagem.js?v=202612081826";
+import { FORMATOS } from "./formatos.js?v=202612081826";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -585,6 +586,16 @@ function jogo(main, ctx, st) {
     s._t = setTimeout(limpar, 2800);
   }
   const rolar = (lados) => 1 + Math.floor(Math.random() * lados);
+  // Dado ou moeda em 3D no centro da tela. Toque fecha; some sozinho alguns segundos depois do resultado.
+  function rolagem(animar) {
+    const s = $("#sorteio");
+    clearTimeout(s._t);
+    $$(".selo-sorteio").forEach((x) => x.remove()); $$(".painel").forEach((p) => p.classList.remove("sorteado"));
+    s.classList.add("rolagem"); s.hidden = false;
+    const fechar = () => { s.hidden = true; s.classList.remove("rolagem"); s.innerHTML = ""; clearTimeout(s._t); };
+    s.onclick = fechar;
+    animar(s).then(() => { salvar(); s._t = setTimeout(fechar, 4000); });
+  }
 
   // ---- Folhas (bottom sheets) ----
   // Mesmo esqueleto em todas: alça, título à esquerda e fechar à direita, conteúdo em grupos, ação principal presa embaixo.
@@ -626,7 +637,7 @@ function jogo(main, ctx, st) {
       pe = `<button class="fl-prim" data-a="encerrar">Encerrar e registrar</button>`;
     }
     if (aba === "dados") corpo = `
-      <div class="fl-dados fl-encher">${[4, 6, 8, 10, 12, 20].map((d) => `<button data-dado="${d}"><b>${d}</b><span>d${d}</span></button>`).join("")}</div>
+      <div class="fl-dados fl-encher">${[4, 6, 8, 10, 12, 20].map((d) => `<button data-dado="${d}" aria-label="Rolar d${d}"><canvas class="fl-d3" data-d3="${d}" aria-hidden="true"></canvas><span>d${d}</span></button>`).join("")}</div>
       <div class="fl-grupo">
         ${linha("moeda", "moeda", "Cara ou coroa")}
         ${linha("jogador", "alvo", "Sortear jogador")}
@@ -651,7 +662,8 @@ function jogo(main, ctx, st) {
     };
     $$("select[data-aj]", f).forEach((el) => el.addEventListener("change", () => aplicar(el.dataset.aj, el.value)));
     $$(".fl-seg [data-aj]", f).forEach((el) => el.addEventListener("click", () => aplicar(el.dataset.aj, el.dataset.v)));
-    $$("[data-dado]", f).forEach((b) => b.addEventListener("click", () => { f.hidden = true; const d = +b.dataset.dado; mostrarSorteio(`d${d}<b>${rolar(d)}</b>`); }));
+    requestAnimationFrame(() => $$("[data-d3]", f).forEach((c) => iconeDado(c, +c.dataset.d3)));
+    $$("[data-dado]", f).forEach((b) => b.addEventListener("click", () => { f.hidden = true; const d = +b.dataset.dado; rolagem((palco) => rolarDado(palco, d, rolar(d)).then((v) => registrar(`Rolou d${d}: ${v}`))); }));
     $$("[data-a]", f).forEach((b) => b.addEventListener("click", async () => {
       const a = b.dataset.a;
       if (a === "pausar") { alternarPausa(); return abrirMenu("jogo"); }
@@ -659,7 +671,7 @@ function jogo(main, ctx, st) {
       if (a === "jogadores") return abrirJogadores();
       if (a === "encerrar") return encerrar();
       f.hidden = true;
-      if (a === "moeda") mostrarSorteio(`<b>${Math.random() < 0.5 ? "Cara" : "Coroa"}</b>`);
+      if (a === "moeda") rolagem((palco) => jogarMoeda(palco, Math.random() < 0.5).then((c) => registrar(`Moeda: ${c ? "Cara" : "Coroa"}`)));
       if (a === "jogador") { const k = Math.floor(Math.random() * n); mostrarSorteio(`Sorteado<b>${esc(st.jogadores[k].nome)}</b>`, k); }
       if (a === "primeiro") {
         const k = Math.floor(Math.random() * n);
