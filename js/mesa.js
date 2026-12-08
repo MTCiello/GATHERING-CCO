@@ -2,10 +2,10 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081826";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081826";
-import { rolarDado, jogarMoeda, iconeDado } from "./rolagem.js?v=202612081826";
-import { FORMATOS } from "./formatos.js?v=202612081826";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081839";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081839";
+import { rolarDado, jogarMoeda, iconeDado } from "./rolagem.js?v=202612081839";
+import { FORMATOS } from "./formatos.js?v=202612081839";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -586,15 +586,40 @@ function jogo(main, ctx, st) {
     s._t = setTimeout(limpar, 2800);
   }
   const rolar = (lados) => 1 + Math.floor(Math.random() * lados);
+  // 3D de verdade (Three.js + física), carregado só na primeira rolagem. Sem WebGL, usa o desenho simples.
+  const carregarReal = () => import("./dado-real.js?v=20261208c");
+  const resultado = (palco, rot, txt) => { palco.insertAdjacentHTML("beforeend", `<div class="d3-res d3-res-gl"><span>${rot}</span><b>${txt}</b></div>`); navigator.vibrate?.(20); };
+  async function dadoReal(palco, d) {
+    try {
+      const m = await carregarReal();
+      palco.innerHTML = "";
+      const ctl = {}; palco._parar = () => ctl.parar?.();
+      const valor = await m.jogarDado(palco, d, ctl);
+      if (ctl.cancelado) return valor;
+      resultado(palco, `d${d}`, valor); return valor;
+    } catch { palco.innerHTML = ""; return rolarDado(palco, d, rolar(d)); }
+  }
+  async function moedaReal(palco) {
+    try {
+      const m = await carregarReal();
+      const galo = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = "img/icone.svg"; });
+      palco.innerHTML = "";
+      const ctl = {}; palco._parar = () => ctl.parar?.();
+      const valor = await m.jogarMoeda(palco, galo, ctl);
+      if (ctl.cancelado) return valor;
+      resultado(palco, "Moeda", valor ? "Cara" : "Coroa"); return valor;
+    } catch { palco.innerHTML = ""; return jogarMoeda(palco, Math.random() < 0.5); }
+  }
   // Dado ou moeda em 3D no centro da tela. Toque fecha; some sozinho alguns segundos depois do resultado.
   function rolagem(animar) {
     const s = $("#sorteio");
     clearTimeout(s._t);
     $$(".selo-sorteio").forEach((x) => x.remove()); $$(".painel").forEach((p) => p.classList.remove("sorteado"));
     s.classList.add("rolagem"); s.hidden = false;
-    const fechar = () => { s.hidden = true; s.classList.remove("rolagem"); s.innerHTML = ""; clearTimeout(s._t); };
+    const fechar = () => { s._id = (s._id || 0) + 1; s._parar?.(); s._parar = null; s.hidden = true; s.classList.remove("rolagem"); s.innerHTML = ""; clearTimeout(s._t); };
     s.onclick = fechar;
-    animar(s).then(() => { salvar(); s._t = setTimeout(fechar, 4000); });
+    const id = (s._id = (s._id || 0) + 1);
+    animar(s).then(() => { salvar(); if (s._id === id && !s.hidden) s._t = setTimeout(fechar, 4000); });
   }
 
   // ---- Folhas (bottom sheets) ----
@@ -663,7 +688,7 @@ function jogo(main, ctx, st) {
     $$("select[data-aj]", f).forEach((el) => el.addEventListener("change", () => aplicar(el.dataset.aj, el.value)));
     $$(".fl-seg [data-aj]", f).forEach((el) => el.addEventListener("click", () => aplicar(el.dataset.aj, el.dataset.v)));
     requestAnimationFrame(() => $$("[data-d3]", f).forEach((c) => iconeDado(c, +c.dataset.d3)));
-    $$("[data-dado]", f).forEach((b) => b.addEventListener("click", () => { f.hidden = true; const d = +b.dataset.dado; rolagem((palco) => rolarDado(palco, d, rolar(d)).then((v) => registrar(`Rolou d${d}: ${v}`))); }));
+    $$("[data-dado]", f).forEach((b) => b.addEventListener("click", () => { f.hidden = true; const d = +b.dataset.dado; rolagem((palco) => dadoReal(palco, d).then((v) => registrar(`Rolou d${d}: ${v}`))); }));
     $$("[data-a]", f).forEach((b) => b.addEventListener("click", async () => {
       const a = b.dataset.a;
       if (a === "pausar") { alternarPausa(); return abrirMenu("jogo"); }
@@ -671,7 +696,7 @@ function jogo(main, ctx, st) {
       if (a === "jogadores") return abrirJogadores();
       if (a === "encerrar") return encerrar();
       f.hidden = true;
-      if (a === "moeda") rolagem((palco) => jogarMoeda(palco, Math.random() < 0.5).then((c) => registrar(`Moeda: ${c ? "Cara" : "Coroa"}`)));
+      if (a === "moeda") rolagem((palco) => moedaReal(palco).then((c) => registrar(`Moeda: ${c ? "Cara" : "Coroa"}`)));
       if (a === "jogador") { const k = Math.floor(Math.random() * n); mostrarSorteio(`Sorteado<b>${esc(st.jogadores[k].nome)}</b>`, k); }
       if (a === "primeiro") {
         const k = Math.floor(Math.random() * n);

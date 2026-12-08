@@ -216,3 +216,4 @@ export function jogarMoeda(palco, cara) {
     setTimeout(fim, dur);
   });
 }
+export { dado as poliedro };

@@ -785,6 +785,14 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .m-coroa { transform: rotateX(180deg); }
 .moeda3d-sombra { position: absolute; bottom: 18px; left: 50%; width: 150px; height: 22px; margin-left: -75px; border-radius: 50%; background: rgba(0,0,0,.45); filter: blur(4px); z-index: -1; }
 
+/* Dados 3D com WebGL: tela cheia, resultado embaixo */
+.mesa-jogo .sorteio.rolagem { display: block; }
+.d3-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mesa-jogo .sorteio.rolagem > .d3-cena { position: absolute; inset: 0; justify-content: center; }
+.d3-res-gl { position: absolute; left: 50%; bottom: max(12vh, 72px); transform: translateX(-50%); }
+@media (prefers-reduced-motion: no-preference) { .d3-res-gl { animation: d3-sobe .3s cubic-bezier(.34,1.56,.64,1); } }
+@keyframes d3-sobe { from { opacity: 0; transform: translate(-50%, 16px) scale(.9); } }
+
 /* ---------- Início fixo: só os cards se movem (Google Carteira) ---------- */
 body.no-inicio { overflow: hidden; overscroll-behavior: none; }
 body.no-inicio main { padding-bottom: 0; }
