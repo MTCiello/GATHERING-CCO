@@ -1,13 +1,13 @@
 // GATHERING CCÓ: roteador e telas.
-import * as D from "./dados.js?v=202612081453";
-import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081453";
-import * as R from "./regras.js?v=202612081453";
-import * as P from "./pareamento.js?v=202612081453";
-import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081453";
-import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081453";
-import { escolherArte, urlDaArte, legendaDaArte } from "./arte.js?v=202612081453";
-import { telaMesa, pararMesa } from "./mesa.js?v=202612081453";
-import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081453";
+import * as D from "./dados.js?v=202612081500";
+import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081500";
+import * as R from "./regras.js?v=202612081500";
+import * as P from "./pareamento.js?v=202612081500";
+import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081500";
+import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081500";
+import { escolherArte, urlDaArte, legendaDaArte } from "./arte.js?v=202612081500";
+import { telaMesa, pararMesa } from "./mesa.js?v=202612081500";
+import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081500";
 
 const main = $("#conteudo");
 let jogadores = {}; // id -> jogador
