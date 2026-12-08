@@ -117,10 +117,11 @@ dialog legend { font-size: .85rem; color: var(--suave); }
 .toast.erro { background: var(--erro); color: #fff; }
 details summary { cursor: pointer; color: var(--suave); }
 
-/* Mesa casual */
+/* Mesa casual (contador de vida) */
 body.em-jogo .topo, body.em-jogo footer, body.em-jogo .faixa { display: none; }
 body.em-jogo main { padding: 0; max-width: none; }
-.mesa-jogo { position: fixed; inset: 0; display: grid; gap: 4px; background: #000; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+body.em-jogo { overflow: hidden; overscroll-behavior: none; }
+.mesa-jogo { position: fixed; inset: 0; display: grid; gap: 4px; padding: 4px; background: #000; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .mesa-jogo.n2 { grid-template: 1fr 1fr / 1fr; }
 .mesa-jogo.n3 { grid-template: 1fr 1fr / 1fr 1fr; }
 .mesa-jogo.n3 .painel:first-child { grid-column: 1 / 3; }
@@ -129,21 +130,62 @@ body.em-jogo main { padding: 0; max-width: none; }
 .mesa-jogo.n5 .painel { grid-column: span 2; }
 .mesa-jogo.n5 .painel:nth-child(n+4) { grid-column: span 3; }
 .mesa-jogo.n6 { grid-template: 1fr 1fr / 1fr 1fr 1fr; }
-.painel { position: relative; background: hsl(var(--h) 35% 22%); border-radius: 10px; overflow: hidden; display: grid; }
+.mesa-jogo.noite { background: #0b1030; }
+.painel { position: relative; border-radius: 14px; overflow: hidden; display: grid; color: #fff; border: 3px solid transparent; transition: border-color .2s, filter .2s; }
 .painel.girado { transform: rotate(180deg); }
-.painel.morto { filter: grayscale(1) brightness(.5); }
-.painel button { position: absolute; left: 0; right: 0; height: 50%; background: transparent; border: 0; border-radius: 0; z-index: 2; }
-.painel button:active { background: rgba(255,255,255,.06); }
-.painel .mais { top: 0; }
-.painel .menos { bottom: 0; }
-.painel .info { place-self: center; text-align: center; pointer-events: none; }
-.painel .nomej { font-size: 1rem; opacity: .8; }
-.painel .vida { font-size: clamp(3rem, 14vmin, 9rem); font-weight: 800; line-height: 1; }
-.painel .delta { height: 1.4em; font-weight: 700; opacity: .85; }
+.painel.da-vez { border-color: var(--cor, #fff); box-shadow: inset 0 0 0 2px rgba(255,255,255,.5); }
+.painel.morto { filter: grayscale(1) brightness(.45); }
+.painel.sorteado { border-color: var(--destaque); animation: pulsa .5s 4; }
+@keyframes pulsa { 50% { filter: brightness(1.5); } }
+.painel > .menos, .painel > .mais { position: absolute; top: 0; bottom: 0; width: 50%; background: transparent; border: 0; border-radius: 0; z-index: 2; color: rgba(255,255,255,.35); font-size: 2.2rem; font-weight: 300; padding: 0 6%; display: flex; align-items: center; }
+.painel > .menos { left: 0; justify-content: flex-start; }
+.painel > .mais { right: 0; justify-content: flex-end; }
+.painel > .menos:active, .painel > .mais:active { background: rgba(255,255,255,.07); }
+.painel .info { place-self: center; text-align: center; pointer-events: none; z-index: 1; text-shadow: 0 2px 8px rgba(0,0,0,.7); }
+.painel .nomej { font-size: .95rem; font-weight: 600; opacity: .9; }
+.painel .vida { font-size: clamp(3.2rem, 15vmin, 10rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.painel .delta { height: 1.3em; font-weight: 700; font-size: 1.2rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .25rem; justify-content: center; max-width: 80%; margin: 0 auto; }
+.chip { background: rgba(0,0,0,.55); border-radius: 99px; padding: .05rem .45rem; font-size: .75rem; font-weight: 600; white-space: nowrap; }
+.chip.perigo { background: var(--erro); }
+.chip.ouro { background: var(--destaque); color: #14121a; }
+.acoes-painel { position: absolute; bottom: 6px; left: 0; right: 0; display: flex; justify-content: center; gap: .4rem; z-index: 3; }
+.acoes-painel button { background: rgba(0,0,0,.5); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 99px; padding: .3rem .7rem; font-size: .9rem; }
+.acoes-painel .passar { background: var(--destaque); color: #14121a; border-color: transparent; }
+.sobre { position: absolute; inset: 0; z-index: 4; background: rgba(15,13,20,.95); padding: .6rem .8rem; overflow-y: auto; font-size: .9rem; }
+.topo-sobre { display: flex; justify-content: space-between; align-items: center; margin-bottom: .4rem; gap: .5rem; }
+.topo-sobre > button, .linha-cont button { background: var(--superficie2); color: var(--texto); border: 1px solid var(--borda); }
+.linha-cont { display: grid; grid-template-columns: 1fr 2.4rem 2.4rem 2.4rem; align-items: center; gap: .3rem; padding: .2rem 0; border-bottom: 1px solid var(--borda); }
+.linha-cont b { text-align: center; font-size: 1.1rem; }
+.linha-cont button { padding: .3rem 0; font-size: 1.1rem; }
+.toggles, .grade-botoes { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0; }
+.toggles button, .grade-botoes button { background: var(--superficie2); color: var(--texto); border: 1px solid var(--borda); }
+.toggles button.on, .abas-folha button.on { background: var(--destaque); color: #14121a; }
+.grade-botoes .perigo-btn { border-color: var(--erro); color: var(--erro); }
 .centro { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; display: flex; gap: .3rem; align-items: center; }
-#relogio { background: #14121a; color: var(--texto); border: 2px solid var(--destaque); border-radius: 99px; padding: .5rem 1rem; font-variant-numeric: tabular-nums; font-size: 1.1rem; }
-#relogio.pausado { opacity: .6; }
+#relogio { background: #14121a; color: var(--texto); border: 2px solid var(--destaque); border-radius: 99px; padding: .35rem 1rem; font-variant-numeric: tabular-nums; font-size: 1.1rem; display: flex; flex-direction: column; line-height: 1.1; }
+#relogio small { font-size: .65rem; color: var(--suave); font-weight: 500; }
+#relogio.pausado { opacity: .55; }
 #relogio.acabou { background: var(--erro); color: #fff; border-color: var(--erro); }
+#menu-mesa { background: #14121a; color: var(--texto); border: 2px solid var(--borda); border-radius: 50%; width: 2.6rem; height: 2.6rem; padding: 0; }
+.folha { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.6); display: grid; place-items: end center; }
+.folha[hidden], .sorteio[hidden], .sobre[hidden] { display: none; }
+.folha-caixa { background: var(--superficie); color: var(--texto); width: min(520px, 100%); max-height: 80vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 1rem; }
+.folha-caixa label { display: block; margin: .5rem 0; color: var(--suave); }
+.folha-caixa label.check { display: flex; gap: .5rem; align-items: center; color: var(--texto); }
+.folha-caixa select { display: block; width: 100%; margin-top: .25rem; padding: .5rem; background: var(--fundo); color: var(--texto); border: 1px solid var(--borda); border-radius: 6px; font: inherit; }
+.abas-folha { display: flex; gap: .3rem; }
+.abas-folha button { background: var(--superficie2); color: var(--texto); }
+.historico { padding-left: 1.2rem; font-size: .9rem; }
+.historico li { padding: .15rem 0; }
+.sorteio { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; pointer-events: auto; }
+.sorteio > div { background: rgba(20,18,26,.95); border: 2px solid var(--destaque); border-radius: 18px; padding: 1rem 2rem; font-size: 1.6rem; text-align: center; animation: surge .3s; }
+.sorteio b { display: block; font-size: 3.2rem; color: var(--destaque); }
+@keyframes surge { from { transform: scale(.6); opacity: 0; } }
+.linha-j { display: grid; grid-template-columns: 2.6rem 1fr 1fr; gap: .4rem; margin-bottom: .4rem; }
+form.cartao .linha-j input[type=color] { width: 2.6rem; height: 2.4rem; padding: 0; border: 1px solid var(--borda); border-radius: 6px; background: none; }
+.cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+@media (max-width: 560px) { .linha-j { grid-template-columns: 2.6rem 1fr; } .linha-j [name^=a] { grid-column: 1 / 3; } }
 .avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; vertical-align: middle; background: var(--superficie2); }
 .avatar.grande { width: 96px; height: 96px; }
 .cronometro { font-variant-numeric: tabular-nums; font-size: 1.3rem; font-weight: 700; }
