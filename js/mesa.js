@@ -2,9 +2,9 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081528";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081528";
-import { FORMATOS } from "./formatos.js?v=202612081528";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081539";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081539";
+import { FORMATOS } from "./formatos.js?v=202612081539";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -62,7 +62,6 @@ export async function telaMesa(main, ctx) {
   const lista = ctx.listaJogadores;
   const cfg = JSON.parse(localStorage.getItem(CHAVE_CFG) || "{}");
   main.innerHTML = `
-    <nav class="migalha"><a href="#/">Início</a> › Mesa casual</nav>
     <h2>Mesa casual</h2>
     <p class="suave">Contador de vida para a mesa: toque à esquerda para tirar vida e à direita para pôr; segure para ir de 10 em 10.
       Partidas casuais não contam para ranking, rivais nem títulos.</p>

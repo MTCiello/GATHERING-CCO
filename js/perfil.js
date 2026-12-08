@@ -1,8 +1,8 @@
 // "Meu perfil": nome de usuário, foto, listas salvas e pedidos de inscrição.
-import * as D from "./dados.js?v=202612081528";
-import { FORMATOS } from "./formatos.js?v=202612081528";
-import { validarLista } from "./scryfall.js?v=202612081528";
-import { esc, $, $$, aviso, acao, dialogo, dataBR } from "./ui.js?v=202612081528";
+import * as D from "./dados.js?v=202612081539";
+import { FORMATOS } from "./formatos.js?v=202612081539";
+import { validarLista } from "./scryfall.js?v=202612081539";
+import { esc, $, $$, aviso, acao, dialogo, dataBR } from "./ui.js?v=202612081539";
 
 export const ehLinkLiga = (u) => /^https?:\/\/(www\.)?ligamagic\.com\.br\//i.test(u || "");
 export const avatar = (j, grande = false) => j?.foto
@@ -85,29 +85,28 @@ export async function telaEu(main, ctx) {
   const eventos = (await D.listar("eventos", "status", "inscricoes"))
     .filter((ev) => !(ev.inscritos || []).some((i) => i.jogadorId === eu.id));
   const pedIns = pedidos.filter((p) => p.tipo === "inscricao");
+  const r = await ctx.resumoJogador(eu.id);
   main.innerHTML = `
-    <div class="titulo-acao"><h2>${avatar(eu, true)} ${esc(eu.apelido || eu.nome)}</h2><a href="#/j/${esc(eu.id)}">ver estatísticas</a></div>
-    <form class="cartao" id="dados"><h3>Meus dados</h3>
-      <label>Nome <input name="nome" required value="${esc(eu.nome)}"></label>
-      <label>Nome de usuário <input name="apelido" required value="${esc(eu.apelido || "")}"></label>
-      <label>Foto <input name="foto" type="file" accept="image/*"></label>
-      <button>Salvar</button></form>
-    <section class="cartao"><div class="titulo-acao"><h3>Minhas listas</h3><button id="novo-deck">Nova lista</button></div>
-      ${decks.length ? decks.map((d, k) => `<div class="deck">
-        <strong>${esc(d.nome)}</strong> <span class="tag">${esc(FORMATOS[d.formato]?.nome || d.formato)}</span>
-        ${d.comandante ? `<span class="suave">· ${esc(d.comandante)}</span>` : ""}
-        ${d.valor ? `<span class="suave">· R$ ${esc(d.valor)}</span>` : ""}
-        · <a href="${esc(d.link)}" target="_blank" rel="noopener">LigaMagic</a>
-        ${textoValidacao(d.validacao)}
-        <button class="sec mini" data-ed="${k}">Editar</button> <button class="sec mini" data-val="${k}">Validar de novo</button> <button class="sec mini" data-rm="${k}">Remover</button>
-      </div>`).join("<hr>") : `<p class="suave">Salve suas listas para se inscrever mais rápido. O link da LigaMagic é obrigatório.</p>`}
-    </section>
-    <section class="cartao"><h3>Inscrições</h3>
-      ${pedIns.length ? `<p>Pedidos esperando aprovação:</p><ul>${pedIns.map((p) => `<li>${esc(p.eventoNome || "")} com ${esc(p.deck?.nome || "")} <button class="sec mini" data-cancel="${esc(p.id)}">Cancelar</button></li>`).join("")}</ul>` : ""}
-      ${eventos.length ? `<ul class="lista">${eventos.filter((ev) => !pedIns.some((p) => p.eventoId === ev.id)).map((ev) => `<li style="padding:.4rem 0">
-        <strong>${esc(ev.nome)}</strong> <span class="suave">${esc(FORMATOS[ev.formato]?.nome)} · ${dataBR(ev.data)}</span>
+    ${ctx.htmlCabecaPerfil(eu, r)}
+    ${ctx.htmlConquistas(r.cq, 3)}
+    ${r.cq.filter((c) => c.ok).length > 3 ? `<p><a href="#/j/${esc(eu.id)}">Ver todas as conquistas e estatísticas</a></p>` : `<p><a href="#/j/${esc(eu.id)}">Ver estatísticas por formato</a></p>`}
+    ${ctx.htmlListas(decks, true)}
+    <button class="sec" id="novo-deck">Nova lista</button>
+    <section><div class="secao-titulo"><h3>Inscrições</h3></div>
+      ${pedIns.length ? `<p>Pedidos esperando aprovação:</p><ul class="lista-simples">${pedIns.map((p) => `<li>${esc(p.eventoNome || "")} com ${esc(p.deck?.nome || "")} <button class="sec mini" data-cancel="${esc(p.id)}">Cancelar</button></li>`).join("")}</ul>` : ""}
+      ${eventos.length ? `<ul class="lista-simples">${eventos.filter((ev) => !pedIns.some((p) => p.eventoId === ev.id)).map((ev) => `<li>
+        <span><b>${esc(ev.nome)}</b><small class="suave">${esc(FORMATOS[ev.formato]?.nome)} · ${dataBR(ev.data)}</small></span>
         <button class="mini" data-pedir="${esc(ev.id)}">Pedir inscrição</button></li>`).join("")}</ul>` : `<p class="suave">Nenhum evento com inscrição aberta agora.</p>`}
-    </section>`;
+    </section>
+    <details class="cartao editar-perfil"><summary>Editar perfil</summary>
+      <form id="dados">
+        <label>Nome <input name="nome" required value="${esc(eu.nome)}"></label>
+        <label>Nome de usuário <input name="apelido" required value="${esc(eu.apelido || "")}"></label>
+        <label>Foto <input name="foto" type="file" accept="image/*"></label>
+        <button>Salvar</button></form>
+    </details>
+    ${D.modoDemo ? "" : `<button class="sec" id="sair">Sair da conta</button>`}`;
+  $("#sair")?.addEventListener("click", () => D.sair());
 
   const salvarEu = (msg) => acao(() => D.salvar("jogadores", eu.id, eu), msg).then((ok) => ok && ctx.recarregar());
   $("#dados").addEventListener("submit", async (e) => {
@@ -119,12 +118,18 @@ export async function telaEu(main, ctx) {
   });
   const editar = async (k) => {
     const atual = k == null ? {} : decks[k];
-    const v = await dialogo(k == null ? "Nova lista" : "Editar lista", formDeck(atual));
+    const v = await dialogo(k == null ? "Nova lista" : "Editar lista", formDeck(atual) + (k == null ? "" : `
+      <label class="check"><input type="checkbox" name="revalidar"> Validar de novo na Scryfall</label>
+      <label class="check"><input type="checkbox" name="remover"> Remover esta lista</label>`));
     if (!v) return;
+    if (v.remover) {
+      if (!confirm("Remover esta lista?")) return;
+      decks.splice(k, 1); eu.decks = decks; return salvarEu("Lista removida");
+    }
     if (!ehLinkLiga(v.link)) return aviso("O link precisa ser da LigaMagic.", "erro");
     const d = { ...atual, id: atual.id || Date.now().toString(36), formato: v.formato, nome: v.nome, comandante: v.comandante || null,
       link: v.link, lista: v.lista || "", valor: v.valor || null };
-    const mudouLista = d.lista !== atual.lista || d.formato !== atual.formato || d.comandante !== atual.comandante;
+    const mudouLista = !!v.revalidar || d.lista !== atual.lista || d.formato !== atual.formato || d.comandante !== atual.comandante;
     if (mudouLista) d.validacao = await rodarValidacao(d);
     if (k == null) decks.push(d); else decks[k] = d;
     eu.decks = decks;

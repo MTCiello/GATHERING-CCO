@@ -1,13 +1,13 @@
 // GATHERING CCÓ: roteador e telas.
-import * as D from "./dados.js?v=202612081528";
-import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081528";
-import * as R from "./regras.js?v=202612081528";
-import * as P from "./pareamento.js?v=202612081528";
-import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081528";
-import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081528";
-import { escolherArte, urlDaArte, legendaDaArte } from "./arte.js?v=202612081528";
-import { telaMesa, pararMesa } from "./mesa.js?v=202612081528";
-import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081528";
+import * as D from "./dados.js?v=202612081539";
+import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081539";
+import * as R from "./regras.js?v=202612081539";
+import * as P from "./pareamento.js?v=202612081539";
+import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081539";
+import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081539";
+import { escolherArte, urlDaArte, legendaDaArte } from "./arte.js?v=202612081539";
+import { telaMesa, pararMesa } from "./mesa.js?v=202612081539";
+import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081539";
 
 const main = $("#conteudo");
 let jogadores = {}; // id -> jogador
@@ -36,7 +36,7 @@ const rotas = [
   [/^#\/eu$/, () => telaEu(main, ctxPerfil)],
   [/^#\/mesa$/, async () => { const l = await carregarJogadores(); return telaMesa(main, ctxMesa(l)); }]
 ];
-const ctxPerfil = { carregarJogadores, recarregar: () => rotear(), nome: (id) => nome(id) };
+const ctxPerfil = { carregarJogadores, recarregar: () => rotear(), nome: (id) => nome(id), resumoJogador, htmlCabecaPerfil, htmlConquistas, htmlListas };
 const ctxMesa = (l) => ({
   listaJogadores: l,
   podeSalvarCasual: () => !!D.usuarioAtual(),
@@ -47,6 +47,7 @@ async function rotear() {
   clearInterval(cronometro); cronometro = null;
   if (h !== "#/mesa") pararMesa();
   marcarAba(h);
+  topoDaRota(h);
   for (const [re, fn] of rotas) {
     const m = h.match(re);
     if (m) {
@@ -61,6 +62,23 @@ async function rotear() {
 }
 const recarregar = () => rotear();
 
+// ---------- Barra do topo ----------
+// No Início mostra a marca; nas outras telas, voltar + título da tela.
+const TITULOS = [
+  [/^#\/eventos$/, "Eventos"], [/^#\/ranking$/, "Ranking"], [/^#\/mesa$/, "Mesa"], [/^#\/eu$/, "Perfil"],
+  [/^#\/jogadores$/, "Jogadores", "#/ranking"], [/^#\/regras$/, "Como funciona", "#/"],
+  [/^#\/f\//, "Formato", "#/"], [/^#\/e\//, "Evento", "#/eventos"], [/^#\/l\//, "Ranking"], [/^#\/j\//, "Jogador", "#/jogadores"]
+];
+function topo(titulo, voltar) {
+  const box = $("#topo-esq");
+  if (!titulo) { box.innerHTML = `<a href="#/" class="marca"><h1>GATHERING <span>CCÓ</span></h1></a>`; return; }
+  box.innerHTML = `${voltar ? `<a href="${esc(voltar)}" class="voltar" aria-label="Voltar">${icone("voltar")}</a>` : ""}<h1 class="tit-topo">${esc(titulo)}</h1>`;
+}
+function topoDaRota(h) {
+  const t = TITULOS.find(([re]) => re.test(h));
+  topo(t?.[1], t?.[2]);
+}
+
 // Aba ativa da barra de baixo, conforme a página.
 function marcarAba(h) {
   const aba = /^#\/(mesa)/.test(h) ? "mesa" : /^#\/(eu|j\/|jogadores)/.test(h) ? "perfil" : /^#\/(ranking|l\/)/.test(h) ? "ranking"
@@ -73,7 +91,7 @@ function marcarAba(h) {
 }
 
 // ---------- Início: carteira de formatos ----------
-// Cada formato é um card empilhado (como uma carteira de cartões). Tocar abre um card e os outros descem.
+// Cada formato é um card empilhado (como uma carteira de cartões). Tocar abre um card; os outros viram faixas embaixo.
 // A arte de fundo e a foto vêm do Scryfall; cada pessoa personaliza no próprio aparelho.
 const CHAVE_CARTOES = "gcco:cartoes";
 const PALETA = [["#FB6900", "Laranja"], ["#F63700", "Vermelho-laranja"], ["#F70B17", "Vermelho"], ["#9A8C29", "Oliva"], ["#E7CBA4", "Areia"],
@@ -86,7 +104,23 @@ const luminancia = (h) => {
 const tintaSobre = (h) => (luminancia(h) > 0.18 ? "#111111" : "#f3ece2");
 const lerCartoes = () => { try { return JSON.parse(localStorage.getItem(CHAVE_CARTOES) || "{}"); } catch { return {}; } };
 const ddmm = (d) => (d ? d.slice(8, 10) + "/" + d.slice(5, 7) : "");
-let cartaoAberto = -1;
+// Ícones de traço (mesmo desenho da barra de abas).
+const ICONES = {
+  camadas: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  trofeu: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
+  livro: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>',
+  ajustes: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  chevron: '<path d="M9 6l6 6-6 6"/>',
+  voltar: '<path d="M15 6l-6 6 6 6"/>',
+  local: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  alerta: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',
+  medalha: '<circle cx="12" cy="15" r="6"/><path d="M8 3l4 6 4-6"/>',
+  editar: '<path d="M4 20h4L19 9l-4-4L4 16z"/>'
+};
+const icone = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONES[n] || ""}</svg>`;
+const seta = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+
+let cartaoAberto = null;
 
 async function telaInicio() {
   const [eventos, ligas, lista] = await Promise.all([D.listar("eventos"), D.listar("ligas"), carregarJogadores()]);
@@ -106,77 +140,77 @@ async function telaInicio() {
       const rk = R.rankingLiga(liga, evs, f.tipo, R.calcularRivais(evs, f.tipo));
       posicao = rk.find((l) => l.jogadorId === eu.id)?.posicao || null;
     }
+    let andamento = "";
+    if (vivo) {
+      const suicas = (vivo.rodadas || []).filter((r) => (r.tipo || "suico") === "suico").length;
+      const ativos = (vivo.inscritos || []).filter((i) => !i.drop).length;
+      const total = vivo.numRodadas || P.rodadasRecomendadas(ativos, f.tipo);
+      andamento = vivo.status === "top4" ? "Em andamento · Top 4" : `Em andamento · Rodada ${suicas} de ${total}`;
+    }
     const p = pers[fk] || {};
-    const cor = p.cor || f.cor;
     const alvo = vivo || prox;
     return {
-      fk, f, vivo, prox, liga, posicao, cor, fundo: p.fundo || f.fundo, foto: p.foto || f.foto,
-      selo: vivo ? `<span class="selo vivo">AO VIVO</span>` : prox ? `<span class="selo">${esc(ddmm(prox.data) || "EM BREVE")}</span>` : "",
-      grande: posicao ? `${posicao}º` : String(evs.length),
-      rotulo: posicao ? "Sua posição na liga" : "Eventos",
-      proximo: vivo ? esc(vivo.nome) : prox ? `${esc(prox.nome)}${prox.data ? " · " + ddmm(prox.data) : ""}` : "Nenhum marcado",
+      fk, f, vivo, prox, liga, posicao, andamento, cor: p.cor || f.cor, fundo: p.fundo || f.fundo, foto: p.foto || f.foto,
+      selo: vivo ? `<span class="selo vivo">AO VIVO</span>` : prox?.data ? `<span class="selo">${esc(ddmm(prox.data))}</span>` : "",
+      posTxt: posicao ? `${posicao}º` : "–",
+      proxTxt: prox ? `${esc(prox.nome)}${prox.data ? ` · <span class="mono">${ddmm(prox.data)}</span>` : ""}` : "Nenhum marcado",
       acao: alvo ? [`#/e/${alvo.id}`, vivo ? "Abrir evento" : "Ver evento"] : [`#/f/${fk}`, "Abrir formato"],
       ranking: liga ? `#/l/${liga.id}` : `#/f/${fk}`
     };
   });
-  const recentes = eventos.filter((e) => e.status === "encerrado" && e.campeao).sort((a, b) => (b.data || "").localeCompare(a.data || "")).slice(0, 4);
+  // O card da frente é o formato ao vivo; senão, o do evento mais próximo.
+  const frente = cards.find((c) => c.vivo) || [...cards].filter((c) => c.prox?.data).sort((a, b) => a.prox.data.localeCompare(b.prox.data))[0] || cards[0];
+  const cabeca = (c) => `<span class="fc-cab"><span class="foto" data-foto="${c.fk}"></span><b>${esc(c.f.nome)}</b>${c.selo}</span>`;
+  const aberto = cards.find((c) => c.fk === cartaoAberto);
 
-  main.innerHTML = `
-    <div class="secao-titulo" style="margin-top:8px"><h2 id="titulo-carteira" style="margin:0;font-size:1.55rem">Seus formatos</h2>
-      <a href="#/" id="ver-todos" hidden>Ver todos</a></div>
-    <div class="carteira" id="carteira">
-      ${cards.map((c, i) => `
-      <article class="cartao-f" data-i="${i}">
-        <button class="cabeca" data-abrir="${i}" aria-expanded="false">
-          <span class="nome"><span class="foto"></span><span style="min-width:0"><b>${esc(c.f.nome)}</b><small>${esc(c.f.sigla || "")}${c.liga ? " · " + esc(c.liga.nome) : ""}</small></span></span>
-          ${c.selo}
+  if (!aberto) {
+    const ordem = [...cards.filter((c) => c !== frente), frente];
+    main.innerHTML = `
+      <h2 class="tit-tela">Seus formatos</h2><p class="sub-tela">Encontros de Magic em Chapecó</p>
+      <div class="pilha">
+        ${ordem.map((c) => c === frente ? `
+        <button class="fcard frente" data-abrir="${c.fk}" data-arte="${c.fk}">
+          ${cabeca(c)}
+          <span class="fc-rodape">
+            <span><small>Sua posição na liga</small><span class="fc-pos">${c.posTxt}</span>
+              <small>${c.vivo ? "Agora" : "Próximo evento"}</small><span class="fc-prox">${c.vivo ? esc(c.vivo.nome) : c.proxTxt}</span></span>
+            <span class="fc-seta" aria-hidden="true">${seta}</span>
+          </span>
+        </button>` : `
+        <button class="fcard fino" data-abrir="${c.fk}" data-arte="${c.fk}">${cabeca(c)}</button>`).join("")}
+      </div>
+      <p class="dica">${icone("camadas")} Toque em um formato para abrir.</p>
+      <div class="atalhos"><a href="#/jogadores">Jogadores</a><a href="#/regras">Como funciona</a></div>`;
+  } else {
+    const c = aberto;
+    main.innerHTML = `
+      <h2 class="tit-tela">Seus formatos</h2><p class="sub-tela">Encontros de Magic em Chapecó</p>
+      <article class="fcard aberto">
+        <button class="fc-arte" data-abrir="${c.fk}" data-arte="${c.fk}" aria-label="Fechar ${esc(c.f.nome)}">
+          ${cabeca(c)}
+          <span class="fc-evento"><small>${c.vivo ? c.andamento : c.prox ? "Próximo evento" : esc(c.liga?.nome || "")}</small>
+            <b>${c.vivo ? esc(c.vivo.nome) : c.prox ? esc(c.prox.nome) : "Sem evento marcado"}</b></span>
         </button>
-        <div class="resumo">
-          <div><small>${c.rotulo}</small><div class="grande">${c.grande}</div></div>
-          <div class="dir"><small>${c.vivo ? "Agora" : "Próximo"}</small>${c.proximo}</div>
+        <div class="fc-corpo">
+          <div class="fc-duas"><div><small>Sua posição na liga</small><b>${c.posTxt}</b></div><div><small>Próximo evento</small><b>${c.proxTxt}</b></div></div>
+          <a class="btn-principal" href="${c.acao[0]}">${c.acao[1]} ${seta}</a>
+          <div class="fc-links"><a href="${c.ranking}">${icone("trofeu")} Ranking</a><a href="#/f/${c.fk}">${icone("livro")} Regras</a>
+            <button data-pers="${c.fk}">${icone("ajustes")} Personalizar</button></div>
         </div>
-        <div class="detalhe">
-          <div class="botoes"><a class="cheio" href="${c.acao[0]}">${c.acao[1]}</a><a href="${c.ranking}">Ranking</a></div>
-          <div class="botoes"><a href="#/f/${c.fk}">Formato e regras</a><button data-pers="${i}">Personalizar</button></div>
-        </div>
-      </article>`).join("")}
-    </div>
-    ${recentes.length ? `<div class="secao-titulo"><h3>Últimos campeões</h3></div>${listaEventos(recentes, true)}` : ""}
-    <div class="atalhos"><a href="#/jogadores">Jogadores</a><a href="#/regras">Como funciona</a></div>`;
-
-  const els = $$(".cartao-f");
-  els.forEach((el, i) => {
-    const c = cards[i];
-    el.style.setProperty("--cor", c.cor);
-    el.style.setProperty("--tinta-cor", tintaSobre(c.cor));
-    el.style.setProperty("--arte", arteScryfall(c.fundo));
-    $(".foto", el).style.setProperty("--foto", arteScryfall(c.foto));
+      </article>
+      <div class="secao-titulo"><h3>Outros formatos</h3><span class="mono suave">${String(cards.length - 1).padStart(2, "0")}</span></div>
+      <div class="faixas">${cards.filter((x) => x !== c).map((x) => `
+        <button class="faixa-f" data-abrir="${x.fk}" data-arte="${x.fk}" style="--cor:${x.cor}"><span class="ponto"></span><b>${esc(x.f.nome)}</b>${x.selo}<span aria-hidden="true">${icone("chevron")}</span></button>`).join("")}</div>`;
+  }
+  cards.forEach((c) => {
+    $$(`[data-arte="${c.fk}"]`).forEach((el) => { el.style.setProperty("--cor", c.cor); el.style.setProperty("--arte", arteScryfall(c.fundo)); });
+    $$(`[data-foto="${c.fk}"]`).forEach((el) => el.style.setProperty("--foto", arteScryfall(c.foto)));
   });
-  const H = 216, PASSO = 72, ABERTO = 352;
-  const posicionar = () => {
-    const n = els.length, sel = cartaoAberto < n ? cartaoAberto : -1;
-    const outros = els.map((_, i) => i).filter((i) => i !== sel);
-    els.forEach((el, i) => {
-      const aberto = i === sel;
-      el.classList.toggle("aberto", aberto);
-      el.style.zIndex = aberto ? 20 : i + 1;
-      el.style.top = (sel < 0 ? i * PASSO : aberto ? 0 : ABERTO + 24 + outros.indexOf(i) * 16) + "px";
-      $(".cabeca", el).setAttribute("aria-expanded", String(aberto));
-      $(".detalhe", el).inert = !aberto;
-    });
-    $("#carteira").style.height = (sel < 0 ? (n - 1) * PASSO + H : ABERTO + 24 + (n - 2) * 16 + 56) + "px";
-    $("#carteira").style.overflow = sel < 0 ? "visible" : "hidden";
-    $("#titulo-carteira").textContent = sel < 0 ? "Seus formatos" : cards[sel].f.nome;
-    $("#ver-todos").hidden = sel < 0;
-  };
-  posicionar();
   $$("[data-abrir]").forEach((b) => b.addEventListener("click", () => {
-    const i = +b.dataset.abrir;
-    cartaoAberto = cartaoAberto === i ? -1 : i;
-    posicionar();
+    cartaoAberto = cartaoAberto === b.dataset.abrir ? null : b.dataset.abrir;
+    telaInicio().then(() => window.scrollTo(0, 0));
   }));
-  $("#ver-todos").addEventListener("click", (e) => { e.preventDefault(); cartaoAberto = -1; posicionar(); });
-  $$("[data-pers]").forEach((b) => b.addEventListener("click", () => personalizarCartao(cards[+b.dataset.pers])));
+  $$("[data-pers]").forEach((b) => b.addEventListener("click", () => personalizarCartao(cards.find((c) => c.fk === b.dataset.pers))));
 }
 
 async function personalizarCartao(c) {
@@ -231,16 +265,15 @@ async function telaEventos() {
 
 // ---------- Ranking (ligas de todos os formatos) ----------
 async function telaRanking() {
-  const ligas = await D.listar("ligas");
-  main.innerHTML = `
-    <h2>Ranking</h2>
-    ${Object.entries(FORMATOS).map(([fk, f]) => {
-      const ls = ligas.filter((l) => l.formato === fk).sort((a, b) => (b.ano || 0) - (a.ano || 0));
-      return `<div class="secao-titulo"><h3><span class="ponto" style="--cor:${f.cor}"></span>${esc(f.nome)}</h3><a href="#/f/${fk}">Formato</a></div>
-        ${ls.length ? `<ul class="lista">${ls.map((l) => `<li><a href="#/l/${esc(l.id)}" style="--cor:${f.cor}"><strong>${esc(l.nome)}</strong><span class="suave">Ranking anual ${esc(l.ano || "")}</span></a></li>`).join("")}</ul>`
-          : `<p class="suave">Nenhuma liga ainda.</p>`}`;
-    }).join("")}
-    <div class="atalhos"><a href="#/jogadores">Todos os jogadores</a></div>`;
+  const [ligas, eventos] = await Promise.all([D.listar("ligas"), D.listar("eventos")]);
+  if (!ligas.length) {
+    main.innerHTML = `<h2 class="tit-tela">Ranking</h2><p class="suave">Nenhuma liga criada ainda. Crie uma pelo formato, no Início.</p>`;
+    return;
+  }
+  const vivo = eventos.find((e) => (e.status === "rodadas" || e.status === "top4") && e.ligaId);
+  const ordem = [...ligas].sort((a, b) => (b.ano || 0) - (a.ano || 0) || Object.keys(FORMATOS).indexOf(a.formato) - Object.keys(FORMATOS).indexOf(b.formato));
+  const escolhida = (vivo && ligas.find((l) => l.id === vivo.ligaId)) || ordem[0];
+  return telaLiga(escolhida.id, ordem);
 }
 
 function listaEventos(evs, mostrarFormato = false) {
@@ -263,8 +296,8 @@ async function telaFormato(fk) {
   const bans = f.banPorDesempenho ? R.preconsBanidos(eventos, f.banPorDesempenho) : null;
   const decks = R.decksDoFormato(eventos, f.tipo).slice(0, 15);
 
+  topo(f.nome, "#/");
   main.innerHTML = `
-    <nav class="migalha"><a href="#/">Início</a> › ${esc(f.nome)}</nav>
     <section class="hero" style="--cor:${f.cor}"><h2>${esc(f.nome)}</h2><p>${esc(f.resumo)}</p>
       <details><summary>Regras do formato</summary><ul>${f.regras.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
       <p>${f.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.nome)}</a>`).join(" · ")}</p></details>
@@ -359,17 +392,50 @@ async function telaEvento(id) {
   const rivaisDe = (j) => [...(riv.rivais[j] || [])];
   const pedidos = adm() ? (await D.listar("pedidos", "eventoId", ev.id)).filter((p) => p.tipo === "inscricao") : [];
 
+  // Bloco "ao vivo": rodada atual com cronômetro, a mesa de quem está logado, rival e as outras mesas.
+  const u = D.usuarioAtual();
+  const euJ = u ? lista.find((j) => j.uid === u.uid) : null;
+  const vivo = (ev.status === "rodadas" || ev.status === "top4") && ultima && ultima.inicio;
+  const riAtual = ev.rodadas.length - 1;
+  const nomeAtual = !ultima ? "" : (ultima.tipo || "suico") === "suico" ? `Rodada ${suicas.length} de ${totalRodadas}` : ultima.tipo === "final" ? "Final" : "Semifinais";
+  const minhaMi = vivo && euJ ? ultima.mesas.findIndex((m) => m.jogadores.includes(euJ.id)) : -1;
+  const ptsDe = (j) => tab.find((l) => l.jogadorId === j)?.total ?? 0;
+  const deckDe = (j) => ev.inscritos.find((i) => i.jogadorId === j)?.deck || "";
+  const linhaJ = (j) => `<li><a href="#/j/${esc(j)}" class="lj">${avatar(jogadores[j])}<span><b>${esc(nome(j))}</b>${euJ && j === euJ.id ? ` <span class="suave">Você</span>` : ""}
+    <small>${esc(deckDe(j))}</small></span><span class="mono">${ptsDe(j)} ${ptsDe(j) === 1 ? "pt" : "pts"}</span></a></li>`;
+  const mesaVez = (m) => m.resultado?.tipo === "bye" ? "Bye" : (f.tipo === "multi" ? "Mesa " : "Partida ");
+  const outras = vivo ? ultima.mesas.map((m, mi) => [m, mi]).filter(([, mi]) => mi !== minhaMi) : [];
+  const rivaisNaMesa = minhaMi >= 0 ? ultima.mesas[minhaMi].jogadores.filter((j) => rivaisDe(euJ.id).includes(j)) : [];
+  // Mesa do botão principal: a do admin, se ele estiver jogando; senão a primeira sem resultado.
+  const mesaLancar = !vivo || !adm() ? -1 : minhaMi >= 0 && !ultima.mesas[minhaMi].resultado ? minhaMi : ultima.mesas.findIndex((m) => !m.resultado);
+  const statusPill = vivo ? `<span class="selo vivo">AO VIVO</span>` : ev.status === "encerrado" ? `<span class="selo claro">Encerrado</span>`
+    : ev.status === "inscricoes" ? `<span class="selo claro">Inscrições abertas</span>` : "";
+
   main.innerHTML = `
-    <nav class="migalha"><a href="#/">Início</a> › <a href="#/f/${esc(ev.formato)}">${esc(f.nome)}</a>${liga ? ` › <a href="#/l/${esc(liga.id)}">${esc(liga.nome)}</a>` : ""} › ${esc(ev.nome)}</nav>
-    <section class="hero" style="--cor:${f.cor}">
-      <h2>${esc(ev.nome)} ${ev.final ? `<span class="tag ouro">Final anual</span>` : ""}</h2>
-      <p>${dataBR(ev.data)} · ${esc(st[ev.status])} · ${ativos.length} jogadores · ${esc(PAREAMENTOS[ev.pareamento]?.split(" (")[0] || "")}</p>
-      ${ev.campeao ? `<p class="campeao">🏆 Campeão: ${linkJ(ev.campeao)}</p>` : ""}
-      ${adm() ? `<div class="barra" id="barra"></div>` : ""}
-      <div class="barra"><button class="sec mini" id="comp-texto">Compartilhar no WhatsApp</button>
-        ${ev.status === "encerrado" && ev.rodadas.some((r) => r.tipo === "final") ? `<button class="sec mini" id="comp-img">Imagem do pódio</button>` : ""}
-        <button class="sec mini" id="baixar-csv">Baixar CSV</button></div>
+    <section class="ev-cab">
+      <div class="ev-pills"><span class="pill-f" style="--cor:${f.cor}"><span class="ponto"></span>${esc(f.nome)}</span>${statusPill}</div>
+      <h2 class="ev-tit">${esc(ev.nome)}</h2>
+      <p class="ev-meta">${icone("local")} Chapecó, SC · <span class="mono">${dataBR(ev.data)}</span> · ${ativos.length} jogadores${ev.final ? ` · <span class="tag ouro">Final anual</span>` : ""}</p>
+      ${ev.campeao ? `<p class="campeao">${icone("trofeu")} Campeão: ${linkJ(ev.campeao)}</p>` : ""}
     </section>
+    ${vivo ? `
+    <section class="bloco-rodada">
+      <div class="br-topo"><b>${nomeAtual}</b>${(ultima.tipo || "suico") === "suico" ? `<span class="tracos" aria-hidden="true">${Array.from({ length: totalRodadas }, (_, k) => `<i class="${k < suicas.length ? "on" : ""}"></i>`).join("")}</span>` : ""}</div>
+      <div class="br-tempo">${adm() ? `<button class="sec" data-tempo="-5">−5 min</button>` : ""}<span class="relogio mono" data-crono>--:--</span>${adm() ? `<button class="sec" data-tempo="5">+5 min</button>` : ""}</div>
+    </section>
+    ${minhaMi >= 0 ? `
+    <div class="secao-titulo"><h3>Sua mesa</h3><span class="selo claro">${mesaVez(ultima.mesas[minhaMi])}${minhaMi + 1}</span></div>
+    <ul class="lista-j">${ultima.mesas[minhaMi].jogadores.map(linhaJ).join("")}</ul>
+    ${rivaisNaMesa.map((r) => `<p class="alerta-rival">${icone("alerta")} <span><b>Rival: ${esc(nome(r))}.</b> Vencer vale +${ev.bonusRival ?? 1} ponto.</span></p>`).join("")}` : ""}
+    ${outras.length ? `
+    <div class="secao-titulo"><h3>${minhaMi >= 0 ? "Outras mesas" : "Mesas"}</h3><span class="mono suave">${esc(nomeAtual.split(" de ")[0])}</span></div>
+    <ul class="lista-mesas">${outras.map(([m, mi]) => `<li><button data-ver-rodadas><b>${m.resultado?.tipo === "bye" ? "Bye" : mesaVez(m) + (mi + 1)}</b>
+      <span>${esc(m.jogadores.map(nome).join(", ").replace(/, ([^,]*)$/, " e $1"))}</span>${m.resultado ? `<span class="tag">feita</span>` : ""}${icone("chevron")}</button></li>`).join("")}</ul>` : ""}
+    ${mesaLancar >= 0 ? `<div class="acao-fixa"><button class="btn-principal" data-resultado="${riAtual},${mesaLancar}">Lançar resultado da ${f.tipo === "multi" ? "mesa" : "partida"} ${mesaLancar + 1} ${seta}</button></div>` : ""}` : ""}
+    ${adm() ? `<div class="barra" id="barra"></div>` : ""}
+    <div class="barra"><button class="sec mini" id="comp-texto">Compartilhar no WhatsApp</button>
+      ${ev.status === "encerrado" && ev.rodadas.some((r) => r.tipo === "final") ? `<button class="sec mini" id="comp-img">Imagem do pódio</button>` : ""}
+      <button class="sec mini" id="baixar-csv">Baixar CSV</button></div>
     ${ev.status === "encerrado" && col.length >= 2 && ev.rodadas.some((r) => r.tipo === "final") ? podio(col) : ""}
     <div class="abas"><button data-aba="inscritos">Inscritos</button><button data-aba="rodadas">Rodadas</button><button data-aba="classificacao">Classificação</button></div>
     <section id="aba-inscritos" class="aba"></section>
@@ -458,21 +524,23 @@ async function telaEvento(id) {
   $("#aba-rodadas").innerHTML = ev.rodadas.length ? ev.rodadas.map((r, ri) => {
     const titulo = (r.tipo || "suico") === "suico" ? `Rodada ${++nSuico}` : nomeRodada(r, ri);
     const ativa = ri === ev.rodadas.length - 1 && r.inicio && ev.status !== "encerrado" && !r.mesas.every((m) => m.resultado);
-    return `<div class="rodada"><div class="titulo-acao"><h3>${titulo}</h3>${ativa ? `<span><span class="cronometro" id="crono"></span>
-      ${adm() ? ` <button class="sec mini" data-tempo="-5">−5 min</button> <button class="sec mini" data-tempo="5">+5 min</button> <button class="sec mini" data-tempo="0">Reiniciar</button>` : ""}</span>` : ""}</div><div class="mesas">
+    return `<div class="rodada"><div class="titulo-acao"><h3>${titulo}</h3>${ativa ? `<span><span class="cronometro mono" data-crono></span>
+      ${adm() ? ` <button class="sec mini" data-tempo="0">Reiniciar</button>` : ""}</span>` : ""}</div><div class="mesas">
       ${r.mesas.map((m, mi) => cartaoMesa(m, ri, mi, f.tipo, riv, ev.id)).join("")}</div></div>`;
   }).reverse().join("") : `<p class="suave">As rodadas aparecem aqui quando o evento começar.</p>`;
 
   // Cronômetro da rodada atual: conta a partir do pareamento.
-  if ($("#crono")) {
+  if ($("[data-crono]")) {
     const r = ultima;
     const tick = () => {
-      const el = $("#crono"); if (!el) return clearInterval(cronometro);
+      const els = $$("[data-crono]"); if (!els.length) return clearInterval(cronometro);
       const resta = Math.round((r.inicio + (r.duracaoMin || 90) * 60000 - Date.now()) / 1000);
       const a = Math.abs(resta), h = Math.floor(a / 3600), m = Math.floor(a / 60) % 60, x = a % 60;
       const t = `${h ? h + ":" + String(m).padStart(2, "0") : m}:${String(x).padStart(2, "0")}`;
-      el.textContent = resta > 0 ? "⏱ " + t : "⏱ Tempo esgotado (+" + t + ")";
-      el.classList.toggle("acabou", resta <= 0);
+      els.forEach((el) => {
+        el.textContent = resta > 0 ? t : (el.classList.contains("relogio") ? "+" + t : "Tempo esgotado (+" + t + ")");
+        el.classList.toggle("acabou", resta <= 0);
+      });
     };
     clearInterval(cronometro); cronometro = setInterval(tick, 1000); tick();
   }
@@ -587,6 +655,7 @@ async function telaEvento(id) {
   const abrir = (a) => { $$(".aba").forEach((s) => s.hidden = s.id !== "aba-" + a); $$("[data-aba]").forEach((b) => b.classList.toggle("ativa", b.dataset.aba === a)); };
   $$("[data-aba]").forEach((b) => b.addEventListener("click", () => abrir(b.dataset.aba)));
   abrir(ev.status === "inscricoes" ? "inscritos" : ev.status === "encerrado" ? "classificacao" : "rodadas");
+  $$("[data-ver-rodadas]").forEach((b) => b.addEventListener("click", () => { abrir("rodadas"); $(".abas").scrollIntoView({ behavior: "smooth" }); }));
 
   // Barra de ações do admin
   const barra = $("#barra");
@@ -695,9 +764,10 @@ function podio(col) {
 }
 
 // ---------- Liga ----------
-async function telaLiga(id) {
+async function telaLiga(id, outrasLigas = null) {
   const liga = await D.obter("ligas", id);
   if (!liga) { main.innerHTML = "<p>Liga não encontrada.</p>"; return; }
+  if (!outrasLigas) outrasLigas = (await D.listar("ligas")).sort((a, b) => (b.ano || 0) - (a.ano || 0));
   const f = FORMATOS[liga.formato];
   const [eventos] = await Promise.all([D.listar("eventos", "formato", liga.formato), carregarJogadores()]);
   const riv = R.calcularRivais(eventos, f.tipo);
@@ -705,23 +775,30 @@ async function telaLiga(id) {
   const daLiga = R.ordenarEventos(eventos.filter((e) => e.ligaId === liga.id));
   const final = daLiga.find((e) => e.final);
   const vagas = liga.vagasFinal || 8;
+  const u = D.usuarioAtual();
+  const euId = u ? Object.values(jogadores).find((j) => j.uid === u.uid)?.id : null;
+  const atualizado = daLiga.filter((e) => e.status !== "inscricoes").map((e) => e.data).filter(Boolean).sort().pop();
   main.innerHTML = `
-    <nav class="migalha"><a href="#/">Início</a> › <a href="#/f/${esc(liga.formato)}">${esc(f.nome)}</a> › ${esc(liga.nome)}</nav>
-    <section class="hero" style="--cor:${f.cor}"><h2>${esc(liga.nome)}</h2>
-      <p>${liga.modoPontos === "colocacao" ? "Pontos por colocação: campeão 3, resto do top 2, participação 1." :
-        `Soma dos pontos de cada edição, +${liga.bonusTop4 ?? 3} por top 4 e +${liga.bonusCampeao ?? 3} extra para o campeão.`}
-        Os ${vagas} primeiros vão para a final anual.</p>
-      ${final?.campeao ? `<p class="campeao">👑 Campeão do ano: ${linkJ(final.campeao)}</p>` : ""}
-      ${adm() ? `<div class="barra"><button id="nova-edicao">Nova edição</button>${!final ? `<button id="criar-final" ${rk.length < 2 ? "disabled" : ""}>Criar final anual com o top ${vagas}</button>` : ""}<button class="sec" id="editar-liga">Configurar</button></div>` : ""}
+    ${outrasLigas && outrasLigas.length > 1 ? `<div class="chips-ligas">${outrasLigas.map((l) => `<a href="#/l/${esc(l.id)}" class="${l.id === liga.id ? "on" : ""}" style="--cor:${FORMATOS[l.formato]?.cor}">${esc(l.nome)}</a>`).join("")}</div>` : ""}
+    <section class="ev-cab">
+      <div class="ev-pills"><span class="pill-f" style="--cor:${f.cor}"><span class="ponto"></span>${esc(f.nome)}</span><span class="mono suave">${esc(liga.ano || "")}</span></div>
+      <h2 class="ev-tit">Classificação da liga</h2>
+      <p class="suave">${atualizado ? `Atualizado em <span class="mono">${dataBR(atualizado)}</span>` : "Nenhuma edição jogada ainda"}</p>
+      ${final?.campeao ? `<p class="campeao">${icone("trofeu")} Campeão do ano: ${linkJ(final.campeao)}</p>` : ""}
     </section>
-    <div class="cols">
-      <section><h3>Ranking anual</h3>
-        ${rk.length ? `<table><thead><tr><th>#</th><th>Jogador</th><th>Pontos</th><th>Edições</th><th>Top 4</th><th>Títulos</th></tr></thead><tbody>
-          ${rk.map((l) => `<tr class="${l.posicao <= vagas ? "classificado" : ""}"><td>${l.posicao}</td><td>${linkJ(l.jogadorId)}</td><td><strong>${l.pontos}</strong></td><td>${l.eventos}</td><td>${l.tops}</td><td>${l.titulos}</td></tr>
-            ${l.posicao === vagas && rk.length > vagas ? `<tr class="corte"><td colspan="6">linha de corte da final</td></tr>` : ""}`).join("")}</tbody></table>`
-          : `<p class="suave">O ranking aparece depois da primeira edição.</p>`}</section>
-      <section><h3>Edições</h3>${listaEventos([...daLiga].reverse())}</section>
-    </div>`;
+    ${rk.length ? `<div class="tabela-rk" role="table" aria-label="Classificação">
+      <div class="rk-cab" role="row"><span>Pos.</span><span>Jogador</span><span>Eventos</span><span>Pontos</span></div>
+      ${rk.map((l) => `<a role="row" href="#/j/${esc(l.jogadorId)}" class="rk-linha ${l.jogadorId === euId ? "eu" : ""}">
+        <span class="mono">${String(l.posicao).padStart(2, "0")}</span>
+        <span class="rk-nome">${avatar(jogadores[l.jogadorId])}<b>${esc(nome(l.jogadorId))}</b>${l.jogadorId === euId ? `<span class="suave">Você</span>` : ""}</span>
+        <span class="mono">${l.eventos}</span><span class="mono"><b>${l.pontos}</b></span></a>
+        ${l.posicao === vagas && rk.length > vagas ? `<div class="rk-corte"><span>Corte da final anual</span></div>` : ""}`).join("")}
+    </div>` : `<p class="suave">O ranking aparece depois da primeira edição.</p>`}
+    <p class="suave pequeno">${liga.modoPontos === "colocacao" ? "Pontos por colocação: campeão 3, resto do top 2, participação 1." :
+      `Soma dos pontos de cada edição, +${liga.bonusTop4 ?? 3} por top 4 e +${liga.bonusCampeao ?? 3} extra para o campeão.`}
+      Os ${vagas} primeiros vão para a final anual.</p>
+    ${adm() ? `<div class="barra"><button id="nova-edicao">Nova edição</button>${!final ? `<button id="criar-final" ${rk.length < 2 ? "disabled" : ""}>Criar final anual com o top ${vagas}</button>` : ""}<button class="sec" id="editar-liga">Configurar</button></div>` : ""}
+    <div class="secao-titulo"><h3>Edições</h3></div>${listaEventos([...daLiga].reverse())}`;
   $("#nova-edicao")?.addEventListener("click", () => novoEvento(liga.formato, [liga], { ligaId: liga.id, nome: `${daLiga.filter((e) => !e.final).length + 1}ª edição` }));
   $("#criar-final")?.addEventListener("click", () => novoEvento(liga.formato, [liga], {
     ligaId: liga.id, final: true, nome: `Final ${liga.nome}`,
@@ -742,12 +819,58 @@ async function telaLiga(id) {
   });
 }
 
+// ---------- Resumo de um jogador (cabeçalho do perfil) ----------
+// Números somados de todos os formatos + conquistas, no formato da tela de perfil aprovada.
+async function resumoJogador(id) {
+  const [eventos, casuais] = await Promise.all([D.listar("eventos"), D.listar("casuais"), carregarJogadores()]);
+  const porFormato = {}, ligas = { dinastia: 0, vip: 0 }, tot = { jogos: 0, V: 0, tops: 0, titulos: 0 };
+  for (const [fk, f] of Object.entries(FORMATOS)) {
+    const evs = eventos.filter((e) => e.formato === fk);
+    const s = R.estatisticasJogador(id, evs, f.tipo);
+    const riv = R.calcularRivais(evs, f.tipo);
+    const lg = R.conquistasDeLiga(id, evs, f.tipo);
+    ligas.dinastia += lg.dinastia; ligas.vip += lg.vip;
+    porFormato[fk] = { stats: s, vingancas: riv.bonus.filter((b) => b.jogador === id).length,
+      carrasco: new Set(riv.criadas.filter((c) => c.rival === id).map((c) => c.de)).size };
+    tot.jogos += s.jogos || 0; tot.V += s.V || 0; tot.tops += s.tops || 0; tot.titulos += s.titulos || 0;
+  }
+  const meusCasuais = casuais.filter((c) => (c.jogadores || []).some((x) => x.jogadorId === id));
+  const cq = R.conquistas(porFormato, { casuais: meusCasuais.length, ligas });
+  return { porFormato, cq, tot, casuais: meusCasuais };
+}
+const NIVEL = ["", "Bronze", "Prata", "Ouro"];
+function htmlCabecaPerfil(j, r) {
+  const t = r.tot;
+  return `<section class="perfil-cab">${avatar(j, true)}<div><h2>${esc(j.apelido || j.nome)}</h2>
+      <p class="suave">${icone("local")} Chapecó, SC</p></div></section>
+    <div class="faixa-stats"><div><b>${t.jogos}</b><small>Jogos</small></div><div><b>${t.jogos ? Math.round(t.V / t.jogos * 100) + "%" : "0%"}</b><small>Vitórias</small></div>
+      <div><b>${t.tops}</b><small>Top 4</small></div><div><b>${t.titulos}</b><small>Títulos</small></div></div>`;
+}
+function htmlConquistas(cq, limite) {
+  const feitas = cq.filter((c) => c.ok).sort((a, b) => (b.nivel || 0) - (a.nivel || 0));
+  const lista = limite ? feitas.slice(0, limite) : [...feitas, ...cq.filter((c) => !c.ok)];
+  return `<div class="secao-titulo"><h3>Conquistas</h3><span class="mono suave">${String(feitas.length).padStart(2, "0")}${limite ? "" : "/" + cq.length}</span></div>
+    ${lista.length ? `<ul class="lista-cq">${lista.map((c) => `<li class="${c.ok ? "" : "nao"}" title="${esc(c.desc)}"><span class="medalha n${c.niveis === 1 ? (c.ok ? 3 : 0) : c.nivel || 0}">${icone("medalha")}</span>
+      <span><b>${esc(c.nome)}</b><small>${esc(c.desc)}</small>
+      ${!limite && c.niveis > 1 && c.proxima ? `<span class="progresso"><span style="width:${Math.min(100, Math.round(c.valor / c.proxima * 100))}%"></span></span>` : ""}</span>
+      <span class="suave">${c.ok ? (c.niveis === 1 ? "Feita" : NIVEL[c.nivel]) : c.proxima ? `${c.valor}/${c.proxima}` : ""}</span></li>`).join("")}</ul>`
+      : `<p class="suave">As conquistas aparecem conforme os resultados entram.</p>`}`;
+}
+function htmlListas(decks, botoes) {
+  return `<div class="secao-titulo"><h3>Listas salvas</h3><span class="mono suave">${String(decks.length).padStart(2, "0")}</span></div>
+  ${decks.length ? `<ul class="lista-decks">${decks.map((d, k) => `<li><span class="ico-deck">${icone("camadas")}</span>
+    <span><b>${esc(d.nome)}</b><small>${esc(FORMATOS[d.formato]?.nome || "")}${d.link ? ` · <a href="${esc(d.link)}" target="_blank" rel="noopener">LigaMagic</a>` : ""}</small>
+    </span>
+    ${d.validacao ? (d.validacao.ok ? `<span class="valida">Válida</span>` : `<span class="valida erro" title="${esc((d.validacao.erros || []).join(" | "))}">Com problemas</span>`) : ""}
+    ${botoes ? `<button class="sec mini ed-deck" data-ed="${k}" aria-label="Editar ${esc(d.nome)}">${icone("editar")}</button>` : ""}</li>`).join("")}</ul>`
+    : `<p class="suave">Salve suas listas para se inscrever mais rápido. O link da LigaMagic é obrigatório.</p>`}`;
+}
+
 // ---------- Jogadores ----------
 async function telaJogadores() {
   const lista = await carregarJogadores();
   const vinculos = adm() ? (await D.listar("pedidos", "tipo", "vinculo")) : [];
   main.innerHTML = `
-    <nav class="migalha"><a href="#/">Início</a> › Jogadores</nav>
     <div class="titulo-acao"><h2>Jogadores</h2>${adm() ? `<span><button class="sec" id="backup">Backup (JSON)</button> <button id="novo-j">Novo jogador</button></span>` : ""}</div>
     ${vinculos.length ? `<div class="cartao"><h3>Pedidos de vínculo de conta</h3><ul>${vinculos.map((p) => `<li>Conta Google <strong>${esc(p.conta || p.uid)}</strong> diz ser ${linkJ(p.jogadorId)}
       <button class="mini" data-vinc="${esc(p.id)}">Aprovar</button> <button class="sec mini" data-recusa="${esc(p.id)}">Recusar</button></li>`).join("")}</ul></div>` : ""}
@@ -802,20 +925,17 @@ async function telaJogador(id) {
         ${contra.map(([o, c]) => `<tr><td>${linkJ(o)}</td><td>${c.mesas}</td><td>${c.venci}</td><td>${c.perdi}</td></tr>`).join("")}</tbody></table></details>` : ""}
     </section>`;
   }).join("");
-  const meusCasuais = casuais.filter((c) => (c.jogadores || []).some((x) => x.jogadorId === id));
+  const r = await resumoJogador(id);
+  const meusCasuais = r.casuais;
   const vitCasuais = meusCasuais.filter((c) => c.vencedor != null && c.jogadores[c.vencedor]?.jogadorId === id).length;
-  const cq = R.conquistas(porFormato, { casuais: meusCasuais.length, ligas: ligasAcum });
-  const medalha = (c) => c.niveis === 1 ? (c.ok ? "✅" : "") : ["", "🥉", "🥈", "🥇"][c.nivel];
+  topo(j.apelido || j.nome, "#/jogadores");
   main.innerHTML = `
-    <nav class="migalha"><a href="#/">Início</a> › <a href="#/jogadores">Jogadores</a> › ${esc(j.apelido || j.nome)}</nav>
-    <div class="titulo-acao"><h2>${avatar(j, true)} ${esc(j.apelido || j.nome)}${j.apelido ? ` <span class="suave">${esc(j.nome)}</span>` : ""}</h2>
-      ${adm() ? `<span><button class="sec" id="editar-j">Editar</button></span>` : ""}</div>
-    <section class="cartao"><h3>Conquistas (${cq.filter((c) => c.ok).length}/${cq.length})</h3><div class="conquistas">
-      ${cq.map((c) => `<div class="conquista ${c.ok ? "" : "nao"} nivel${c.nivel}" title="${esc(c.desc)}"><b>${c.icone} ${esc(c.nome)} ${medalha(c)}</b>${esc(c.desc)}
-        ${c.niveis > 1 && c.proxima ? `<div class="progresso"><span style="width:${Math.min(100, Math.round(c.valor / c.proxima * 100))}%"></span></div><small>${c.valor}/${c.proxima}</small>` : ""}</div>`).join("")}</div>
-      <p class="suave">🥉 bronze · 🥈 prata · 🥇 ouro. Tudo é calculado sozinho a partir dos resultados.</p></section>
+    ${htmlCabecaPerfil(j, r)}
+    ${adm() ? `<div class="barra"><button class="sec mini" id="editar-j">Editar jogador</button></div>` : ""}
+    ${htmlConquistas(r.cq)}
+    ${(j.decks || []).length ? htmlListas(j.decks, false) : ""}
+    <div class="secao-titulo"><h3>Por formato</h3></div>
     ${blocos || `<p class="suave">Ainda não jogou nenhum evento.</p>`}
-    ${(j.decks || []).length ? `<section class="cartao"><h3>Listas salvas</h3><ul>${j.decks.map((d) => `<li><strong>${esc(d.nome)}</strong> <span class="tag">${esc(FORMATOS[d.formato]?.nome || "")}</span> <a href="${esc(d.link)}" target="_blank" rel="noopener">LigaMagic</a> ${d.validacao ? (d.validacao.ok ? "✔" : "✖") : ""}</li>`).join("")}</ul></section>` : ""}
     ${meusCasuais.length ? `<section class="cartao"><h3>Partidas casuais</h3><p>${meusCasuais.length} partidas · ${vitCasuais} vitórias <span class="suave">(não contam para o competitivo)</span></p></section>` : ""}`;
   $("#editar-j")?.addEventListener("click", async () => {
     const v = await dialogo("Editar jogador", `<label>Nome <input name="nome" value="${esc(j.nome)}" required></label><label>Nome de usuário <input name="apelido" value="${esc(j.apelido || "")}"></label>
@@ -830,7 +950,6 @@ async function telaJogador(id) {
 // ---------- Regras gerais ----------
 async function telaRegras() {
   main.innerHTML = `
-    <nav class="migalha"><a href="#/">Início</a> › Regras</nav>
     <h2>Como funciona</h2>
     <section class="cartao"><h3>Pontuação</h3><ul>
       <li>Vitória: <strong>${PONTOS.vitoria}</strong> pontos.</li>
@@ -865,12 +984,15 @@ async function telaRegras() {
 // ---------- Cabeçalho e início ----------
 function montarLogin() {
   const box = $("#auth");
-  D.aoMudarLogin((s) => {
-    if (D.modoDemo) box.innerHTML = `<span class="tag">Modo demonstração</span>`;
-    else if (s.usuario) box.innerHTML = `<span><a href="#/eu">${esc(s.usuario.displayName || "")}</a>${s.admin ? ` <span class="tag ouro">admin</span>` : ""}</span><button class="sec" id="sair">Sair</button>`;
-    else box.innerHTML = `<button id="entrar">Entrar com Google</button>`;
+  D.aoMudarLogin(async (s) => {
+    if (s.usuario) {
+      const lista = await carregarJogadores().catch(() => []);
+      const eu = lista.find((j) => j.uid === s.usuario.uid);
+      const foto = eu?.foto || s.usuario.photoURL;
+      const ini = (eu?.apelido || eu?.nome || s.usuario.displayName || "?")[0].toUpperCase();
+      box.innerHTML = `<a href="#/eu" class="foto-topo" aria-label="Seu perfil">${foto ? `<img src="${esc(foto)}" alt="">` : esc(ini)}</a>`;
+    } else box.innerHTML = `<button class="mini" id="entrar">Entrar</button>`;
     $("#entrar")?.addEventListener("click", () => D.entrar().catch((e) => aviso(e.message, "erro")));
-    $("#sair")?.addEventListener("click", () => D.sair());
     rotear();
   });
 }
