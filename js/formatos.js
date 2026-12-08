@@ -5,7 +5,7 @@ export const FORMATOS = {
   "commander-500": {
     nome: "Commander 500",
     tipo: "multi",
-    cor: "#d4a84a",
+    cor: "#FB6900", sigla: "C500", fundo: "The Ur-Dragon", foto: "Sol Ring",
     resumo: "Commander multiplayer com limite de valor: a lista (sem contar o comandante) precisa custar menos de R$ 500 na LigaMagic.",
     regras: [
       "Regras e banlist oficiais do Commander (cartas banidas e banidas como comandante).",
@@ -23,7 +23,7 @@ export const FORMATOS = {
   "precon": {
     nome: "Commander Precon",
     tipo: "multi",
-    cor: "#5fa8d3",
+    cor: "#007E80", sigla: "PRECON", fundo: "Atraxa, Praetors' Voice", foto: "Command Tower",
     resumo: "Decks pré-construídos de Commander, competitivo, no estilo da Liga Preconauta.",
     regras: [
       "Deck pré-construído oficial, como vem na caixa.",
@@ -40,7 +40,7 @@ export const FORMATOS = {
   "premodern": {
     nome: "Premodern",
     tipo: "1v1",
-    cor: "#9b6bd1",
+    cor: "#9A8C29", sigla: "PREMODERN", fundo: "Serra Angel", foto: "Dark Ritual",
     resumo: "Cartas das coleções de Fourth Edition até Scourge. Partidas 1x1 melhor de 3.",
     regras: [
       "Coleções da Fourth Edition (1995) até Scourge (2003).",
@@ -54,7 +54,7 @@ export const FORMATOS = {
   "pauper": {
     nome: "Pauper",
     tipo: "1v1",
-    cor: "#6fbf73",
+    cor: "#00B9BD", sigla: "PAUPER", fundo: "Lightning Bolt", foto: "Counterspell",
     resumo: "Só cartas que já foram impressas como comuns. Partidas 1x1 melhor de 3.",
     regras: [
       "Só cartas com versão comum em papel ou MTGO.",

@@ -2,8 +2,8 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081426";
-import { FORMATOS } from "./formatos.js?v=202612081426";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081438";
+import { FORMATOS } from "./formatos.js?v=202612081438";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -55,7 +55,7 @@ async function artesDaCarta(nome) {
 }
 
 // Liga um campo de texto às sugestões do Scryfall (usa um <datalist> próprio).
-function ligarSugestoes(inp) {
+export function ligarSugestoes(inp) {
   const id = "dl-carta-" + Math.random().toString(36).slice(2, 8);
   const dl = document.createElement("datalist");
   dl.id = id;

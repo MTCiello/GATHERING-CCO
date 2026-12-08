@@ -1,12 +1,12 @@
 // GATHERING CCÓ: roteador e telas.
-import * as D from "./dados.js?v=202612081426";
-import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081426";
-import * as R from "./regras.js?v=202612081426";
-import * as P from "./pareamento.js?v=202612081426";
-import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081426";
-import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081426";
-import { telaMesa, pararMesa } from "./mesa.js?v=202612081426";
-import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081426";
+import * as D from "./dados.js?v=202612081438";
+import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081438";
+import * as R from "./regras.js?v=202612081438";
+import * as P from "./pareamento.js?v=202612081438";
+import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081438";
+import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081438";
+import { telaMesa, pararMesa, ligarSugestoes } from "./mesa.js?v=202612081438";
+import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081438";
 
 const main = $("#conteudo");
 let jogadores = {}; // id -> jogador
@@ -27,6 +27,8 @@ const rotas = [
   [/^#\/f\/([\w-]+)$/, telaFormato],
   [/^#\/e\/([\w-]+)$/, telaEvento],
   [/^#\/l\/([\w-]+)$/, telaLiga],
+  [/^#\/eventos$/, telaEventos],
+  [/^#\/ranking$/, telaRanking],
   [/^#\/jogadores$/, telaJogadores],
   [/^#\/j\/([\w-]+)$/, telaJogador],
   [/^#\/regras$/, telaRegras],
@@ -43,6 +45,7 @@ async function rotear() {
   const h = location.hash || "#/";
   clearInterval(cronometro); cronometro = null;
   if (h !== "#/mesa") pararMesa();
+  marcarAba(h);
   for (const [re, fn] of rotas) {
     const m = h.match(re);
     if (m) {
@@ -57,30 +60,176 @@ async function rotear() {
 }
 const recarregar = () => rotear();
 
-// ---------- Início ----------
+// Aba ativa da barra de baixo, conforme a página.
+function marcarAba(h) {
+  const aba = /^#\/(mesa)/.test(h) ? "mesa" : /^#\/(eu|j\/|jogadores)/.test(h) ? "perfil" : /^#\/(ranking|l\/)/.test(h) ? "ranking"
+    : /^#\/(eventos|e\/)/.test(h) ? "eventos" : "inicio";
+  $$(".abas-app a").forEach((a) => {
+    const on = a.dataset.aba === aba;
+    a.classList.toggle("ativa", on);
+    if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+}
+
+// ---------- Início: carteira de formatos ----------
+// Cada formato é um card empilhado (como uma carteira de cartões). Tocar abre um card e os outros descem.
+// A arte de fundo e a foto vêm do Scryfall; cada pessoa personaliza no próprio aparelho.
+const CHAVE_CARTOES = "gcco:cartoes";
+const PALETA = [["#FB6900", "Laranja"], ["#F63700", "Vermelho-laranja"], ["#F70B17", "Vermelho"], ["#9A8C29", "Oliva"], ["#E7CBA4", "Areia"],
+  ["#00B9BD", "Ciano"], ["#007E80", "Verde-azulado"], ["#004853", "Petróleo"], ["#423431", "Marrom"], ["#111111", "Preto"]];
+const arteScryfall = (carta) => carta ? `url("https://api.scryfall.com/cards/named?format=image&version=art_crop&fuzzy=${encodeURIComponent(carta)}")` : "none";
+const luminancia = (h) => {
+  const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+};
+const tintaSobre = (h) => (luminancia(h) > 0.18 ? "#111111" : "#f3ece2");
+const lerCartoes = () => { try { return JSON.parse(localStorage.getItem(CHAVE_CARTOES) || "{}"); } catch { return {}; } };
+const ddmm = (d) => (d ? d.slice(8, 10) + "/" + d.slice(5, 7) : "");
+let cartaoAberto = -1;
+
 async function telaInicio() {
+  const [eventos, ligas, lista] = await Promise.all([D.listar("eventos"), D.listar("ligas"), carregarJogadores()]);
+  const u = D.usuarioAtual();
+  const eu = u ? lista.find((j) => j.uid === u.uid) : null;
+  const pers = lerCartoes();
+  const hoje = new Date().toISOString().slice(0, 10);
+
+  const cards = Object.entries(FORMATOS).map(([fk, f]) => {
+    const evs = eventos.filter((e) => e.formato === fk);
+    const vivo = evs.find((e) => e.status === "rodadas" || e.status === "top4");
+    const prox = evs.filter((e) => e.status === "inscricoes").sort((a, b) => (a.data || "").localeCompare(b.data || ""))
+      .find((e) => !e.data || e.data >= hoje) || evs.find((e) => e.status === "inscricoes");
+    const liga = ligas.filter((l) => l.formato === fk).sort((a, b) => (b.ano || 0) - (a.ano || 0))[0];
+    let posicao = null;
+    if (liga && eu) {
+      const rk = R.rankingLiga(liga, evs, f.tipo, R.calcularRivais(evs, f.tipo));
+      posicao = rk.find((l) => l.jogadorId === eu.id)?.posicao || null;
+    }
+    const p = pers[fk] || {};
+    const cor = p.cor || f.cor;
+    const alvo = vivo || prox;
+    return {
+      fk, f, vivo, prox, liga, posicao, cor, fundo: p.fundo || f.fundo, foto: p.foto || f.foto,
+      selo: vivo ? `<span class="selo vivo">AO VIVO</span>` : prox ? `<span class="selo">${esc(ddmm(prox.data) || "EM BREVE")}</span>` : "",
+      grande: posicao ? `${posicao}º` : String(evs.length),
+      rotulo: posicao ? "Sua posição na liga" : "Eventos",
+      proximo: vivo ? esc(vivo.nome) : prox ? `${esc(prox.nome)}${prox.data ? " · " + ddmm(prox.data) : ""}` : "Nenhum marcado",
+      acao: alvo ? [`#/e/${alvo.id}`, vivo ? "Abrir evento" : "Ver evento"] : [`#/f/${fk}`, "Abrir formato"],
+      ranking: liga ? `#/l/${liga.id}` : `#/f/${fk}`
+    };
+  });
+  const recentes = eventos.filter((e) => e.status === "encerrado" && e.campeao).sort((a, b) => (b.data || "").localeCompare(a.data || "")).slice(0, 4);
+
+  main.innerHTML = `
+    <div class="secao-titulo" style="margin-top:8px"><h2 id="titulo-carteira" style="margin:0;font-size:1.55rem">Seus formatos</h2>
+      <a href="#/" id="ver-todos" hidden>Ver todos</a></div>
+    <div class="carteira" id="carteira">
+      ${cards.map((c, i) => `
+      <article class="cartao-f" data-i="${i}">
+        <button class="cabeca" data-abrir="${i}" aria-expanded="false">
+          <span class="nome"><span class="foto"></span><span style="min-width:0"><b>${esc(c.f.nome)}</b><small>${esc(c.f.sigla || "")}${c.liga ? " · " + esc(c.liga.nome) : ""}</small></span></span>
+          ${c.selo}
+        </button>
+        <div class="resumo">
+          <div><small>${c.rotulo}</small><div class="grande">${c.grande}</div></div>
+          <div class="dir"><small>${c.vivo ? "Agora" : "Próximo"}</small>${c.proximo}</div>
+        </div>
+        <div class="detalhe">
+          <div class="botoes"><a class="cheio" href="${c.acao[0]}">${c.acao[1]}</a><a href="${c.ranking}">Ranking</a></div>
+          <div class="botoes"><a href="#/f/${c.fk}">Formato e regras</a><button data-pers="${i}">Personalizar</button></div>
+        </div>
+      </article>`).join("")}
+    </div>
+    ${recentes.length ? `<div class="secao-titulo"><h3>Últimos campeões</h3></div>${listaEventos(recentes, true)}` : ""}
+    <div class="atalhos"><a href="#/jogadores">Jogadores</a><a href="#/regras">Como funciona</a></div>`;
+
+  const els = $$(".cartao-f");
+  els.forEach((el, i) => {
+    const c = cards[i];
+    el.style.setProperty("--cor", c.cor);
+    el.style.setProperty("--tinta-cor", tintaSobre(c.cor));
+    el.style.setProperty("--arte", arteScryfall(c.fundo));
+    $(".foto", el).style.setProperty("--foto", arteScryfall(c.foto));
+  });
+  const H = 216, PASSO = 72, ABERTO = 352;
+  const posicionar = () => {
+    const n = els.length, sel = cartaoAberto < n ? cartaoAberto : -1;
+    const outros = els.map((_, i) => i).filter((i) => i !== sel);
+    els.forEach((el, i) => {
+      const aberto = i === sel;
+      el.classList.toggle("aberto", aberto);
+      el.style.zIndex = aberto ? 20 : i + 1;
+      el.style.top = (sel < 0 ? i * PASSO : aberto ? 0 : ABERTO + 24 + outros.indexOf(i) * 16) + "px";
+      $(".cabeca", el).setAttribute("aria-expanded", String(aberto));
+      $(".detalhe", el).inert = !aberto;
+    });
+    $("#carteira").style.height = (sel < 0 ? (n - 1) * PASSO + H : ABERTO + 24 + (n - 2) * 16 + 56) + "px";
+    $("#carteira").style.overflow = sel < 0 ? "visible" : "hidden";
+    $("#titulo-carteira").textContent = sel < 0 ? "Seus formatos" : cards[sel].f.nome;
+    $("#ver-todos").hidden = sel < 0;
+  };
+  posicionar();
+  $$("[data-abrir]").forEach((b) => b.addEventListener("click", () => {
+    const i = +b.dataset.abrir;
+    cartaoAberto = cartaoAberto === i ? -1 : i;
+    posicionar();
+  }));
+  $("#ver-todos").addEventListener("click", (e) => { e.preventDefault(); cartaoAberto = -1; posicionar(); });
+  $$("[data-pers]").forEach((b) => b.addEventListener("click", () => personalizarCartao(cards[+b.dataset.pers])));
+}
+
+async function personalizarCartao(c) {
+  const espera = dialogo(`Personalizar ${c.f.nome}`, `
+    <p class="suave" style="margin-top:0">Fica salvo só neste aparelho. As cartas vêm do Scryfall.</p>
+    <label>Carta da arte de fundo <input name="fundo" value="${esc(c.fundo)}" autocomplete="off"></label>
+    <label>Carta da foto <input name="foto" value="${esc(c.foto)}" autocomplete="off"></label>
+    <div class="rotulo" style="margin:8px 0">Cor de destaque</div>
+    <div class="paleta-cores">${PALETA.map(([cor, nm]) => `<label title="${nm}"><input type="radio" name="cor" value="${cor}" ${cor.toLowerCase() === c.cor.toLowerCase() ? "checked" : ""} aria-label="${nm}"><span style="background:${cor}"></span></label>`).join("")}</div>
+    <label class="check" style="margin-top:16px"><input type="checkbox" name="padrao"> Voltar ao padrão</label>`);
+  $$("dialog input[name=fundo], dialog input[name=foto]").forEach(ligarSugestoes);
+  const v = await espera;
+  if (!v) return;
+  const pers = lerCartoes();
+  if (v.padrao) delete pers[c.fk];
+  else pers[c.fk] = { fundo: v.fundo.trim() || c.f.fundo, foto: v.foto.trim() || c.f.foto, cor: v.cor || c.f.cor };
+  localStorage.setItem(CHAVE_CARTOES, JSON.stringify(pers));
+  rotear();
+}
+
+// ---------- Eventos (todos os formatos) ----------
+async function telaEventos() {
   const eventos = await D.listar("eventos");
   await carregarJogadores();
-  const proximos = eventos.filter((e) => e.status !== "encerrado").sort((a, b) => (a.data || "").localeCompare(b.data || ""));
-  const recentes = eventos.filter((e) => e.status === "encerrado").sort((a, b) => (b.data || "").localeCompare(a.data || "")).slice(0, 5);
+  const ord = (l, desc) => l.sort((a, b) => (desc ? -1 : 1) * (a.data || "").localeCompare(b.data || ""));
+  const vivos = ord(eventos.filter((e) => e.status === "rodadas" || e.status === "top4"));
+  const prox = ord(eventos.filter((e) => e.status === "inscricoes"));
+  const fim = ord(eventos.filter((e) => e.status === "encerrado"), true);
   main.innerHTML = `
-    <section class="hero"><h2>Torneios de Magic da turma</h2>
-      <p class="suave">Escolha o formato para ver eventos, classificação, ranking anual e rivais.</p></section>
-    <div class="grade">
-      ${Object.entries(FORMATOS).map(([k, f]) => `
-        <a class="cartao formato" href="#/f/${k}" style="--cor:${f.cor}">
-          <h3>${esc(f.nome)}</h3><p>${esc(f.resumo)}</p>
-          <span class="tag">${f.tipo === "multi" ? "Multiplayer" : "1x1"} · ${eventos.filter((e) => e.formato === k).length} eventos</span>
-        </a>`).join("")}
-    </div>
-    ${proximos.length ? `<h3>Em andamento e próximos</h3>${listaEventos(proximos, true)}` : ""}
-    ${recentes.length ? `<h3>Últimos campeões</h3>${listaEventos(recentes, true)}` : ""}`;
+    <h2>Eventos</h2>
+    <p class="suave">Para criar um evento, entre no formato pelo Início.</p>
+    ${vivos.length ? `<div class="secao-titulo"><h3><span class="ao-vivo">AO VIVO</span></h3></div>${listaEventos(vivos, true)}` : ""}
+    <div class="secao-titulo"><h3>Próximos</h3></div>${listaEventos(prox, true)}
+    <div class="secao-titulo"><h3>Encerrados</h3></div>${listaEventos(fim, true)}`;
+}
+
+// ---------- Ranking (ligas de todos os formatos) ----------
+async function telaRanking() {
+  const ligas = await D.listar("ligas");
+  main.innerHTML = `
+    <h2>Ranking</h2>
+    ${Object.entries(FORMATOS).map(([fk, f]) => {
+      const ls = ligas.filter((l) => l.formato === fk).sort((a, b) => (b.ano || 0) - (a.ano || 0));
+      return `<div class="secao-titulo"><h3><span class="ponto" style="--cor:${f.cor}"></span>${esc(f.nome)}</h3><a href="#/f/${fk}">Formato</a></div>
+        ${ls.length ? `<ul class="lista">${ls.map((l) => `<li><a href="#/l/${esc(l.id)}" style="--cor:${f.cor}"><strong>${esc(l.nome)}</strong><span class="suave">Ranking anual ${esc(l.ano || "")}</span></a></li>`).join("")}</ul>`
+          : `<p class="suave">Nenhuma liga ainda.</p>`}`;
+    }).join("")}
+    <div class="atalhos"><a href="#/jogadores">Todos os jogadores</a></div>`;
 }
 
 function listaEventos(evs, mostrarFormato = false) {
   if (!evs.length) return `<p class="suave">Nenhum evento ainda.</p>`;
   const st = { inscricoes: "Inscrições", rodadas: "Rodadas", top4: "Top 4", encerrado: "Encerrado" };
-  return `<ul class="lista">${evs.map((e) => `<li><a href="#/e/${esc(e.id)}">
+  return `<ul class="lista">${evs.map((e) => `<li><a href="#/e/${esc(e.id)}" style="--cor:${FORMATOS[e.formato]?.cor || "var(--borda)"}">
     <strong>${esc(e.nome)}</strong>${e.final ? ` <span class="tag ouro">Final anual</span>` : ""}
     <span class="suave">${mostrarFormato ? esc(FORMATOS[e.formato]?.nome || "") + " · " : ""}${dataBR(e.data)} · ${st[e.status] || ""}
     ${e.campeao ? ` · 🏆 ${esc(nome(e.campeao))}` : ""}</span></a></li>`).join("")}</ul>`;
