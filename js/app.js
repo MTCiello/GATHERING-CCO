@@ -322,18 +322,20 @@ async function telaEvento(id) {
     const v = f.tipo === "multi" ? await dialogo("Resultado da mesa " + (mi + 1), `
         <label>Quem venceu? <select name="vencedor"><option value="">Empate (acabou o tempo)</option>
           ${m.jogadores.map((j) => `<option value="${esc(j)}">${esc(nome(j))}</option>`).join("")}</select></label>
+        <label>Turno da vitória (opcional, para a conquista "Nem embaralhou") <input name="turno" type="number" min="1" max="30"></label>
         <fieldset><legend>Se empatou: quem morreu antes do fim? (ganha ${PONTOS.morreuNoEmpate} ponto; quem sobreviveu ganha ${PONTOS.empate})</legend>
           ${m.jogadores.map((j) => `<label class="check"><input type="checkbox" name="el_${esc(j)}"> ${esc(nome(j))}</label>`).join("")}</fieldset>`)
       : await dialogo("Resultado", `
         <label>Jogos vencidos por ${esc(nome(m.jogadores[0]))} <input name="a" type="number" min="0" max="3" value="2" required></label>
-        <label>Jogos vencidos por ${esc(nome(m.jogadores[1]))} <input name="b" type="number" min="0" max="3" value="0" required></label>`);
+        <label>Jogos vencidos por ${esc(nome(m.jogadores[1]))} <input name="b" type="number" min="0" max="3" value="0" required></label>
+        <label>Turno mais rápido em que alguém venceu um jogo (opcional) <input name="turno" type="number" min="1" max="30"></label>`);
     if (!v) return;
     if (f.tipo === "multi") {
-      m.resultado = v.vencedor ? { tipo: "vitoria", vencedor: v.vencedor }
-        : { tipo: "empate", eliminados: m.jogadores.filter((j) => v["el_" + j]) };
+      m.resultado = v.vencedor ? { tipo: "vitoria", vencedor: v.vencedor, turno: v.turno ? +v.turno : null, em: Date.now() }
+        : { tipo: "empate", eliminados: m.jogadores.filter((j) => v["el_" + j]), em: Date.now() };
       if (!v.vencedor && m.resultado.eliminados.length === m.jogadores.length) return aviso("Alguém precisa ter sobrevivido.", "erro");
     } else {
-      m.resultado = { vitoriasA: +v.a, vitoriasB: +v.b };
+      m.resultado = { vitoriasA: +v.a, vitoriasB: +v.b, turno: v.turno ? +v.turno : null, em: Date.now() };
       if (ev.rodadas[ri].tipo && ev.rodadas[ri].tipo !== "suico" && +v.a === +v.b) return aviso("No top 4 precisa ter um vencedor.", "erro");
     }
     // Final decidida: encerra o evento.
@@ -610,11 +612,15 @@ async function telaJogador(id) {
   const j = jogadores[id];
   if (!j) { main.innerHTML = "<p>Jogador não encontrado.</p>"; return; }
   const porFormato = {};
+  const ligasAcum = { dinastia: 0, vip: 0 };
   const blocos = Object.entries(FORMATOS).map(([fk, f]) => {
     const evs = eventos.filter((e) => e.formato === fk);
     const s = R.estatisticasJogador(id, evs, f.tipo);
     const riv = R.calcularRivais(evs, f.tipo);
-    porFormato[fk] = { stats: s, vingancas: riv.bonus.filter((b) => b.jogador === id).length };
+    const lg = R.conquistasDeLiga(id, evs, f.tipo);
+    ligasAcum.dinastia += lg.dinastia; ligasAcum.vip += lg.vip;
+    porFormato[fk] = { stats: s, vingancas: riv.bonus.filter((b) => b.jogador === id).length,
+      carrasco: new Set(riv.criadas.filter((c) => c.rival === id).map((c) => c.de)).size };
     if (!s.eventos) return "";
     const meus = [...(riv.rivais[id] || [])];
     const deQuem = Object.entries(riv.rivais).filter(([, set]) => set.has(id)).map(([a]) => a);
@@ -632,13 +638,16 @@ async function telaJogador(id) {
   }).join("");
   const meusCasuais = casuais.filter((c) => (c.jogadores || []).some((x) => x.jogadorId === id));
   const vitCasuais = meusCasuais.filter((c) => c.vencedor != null && c.jogadores[c.vencedor]?.jogadorId === id).length;
-  const cq = R.conquistas(porFormato, meusCasuais.length);
+  const cq = R.conquistas(porFormato, { casuais: meusCasuais.length, ligas: ligasAcum });
+  const medalha = (c) => c.niveis === 1 ? (c.ok ? "✅" : "") : ["", "🥉", "🥈", "🥇"][c.nivel];
   main.innerHTML = `
     <nav class="migalha"><a href="#/">Início</a> › <a href="#/jogadores">Jogadores</a> › ${esc(j.apelido || j.nome)}</nav>
     <div class="titulo-acao"><h2>${avatar(j, true)} ${esc(j.apelido || j.nome)}${j.apelido ? ` <span class="suave">${esc(j.nome)}</span>` : ""}</h2>
       ${adm() ? `<span><button class="sec" id="editar-j">Editar</button></span>` : ""}</div>
     <section class="cartao"><h3>Conquistas (${cq.filter((c) => c.ok).length}/${cq.length})</h3><div class="conquistas">
-      ${cq.map((c) => `<div class="conquista ${c.ok ? "" : "nao"}" title="${esc(c.desc)}"><b>${c.icone} ${esc(c.nome)}</b>${esc(c.desc)}</div>`).join("")}</div></section>
+      ${cq.map((c) => `<div class="conquista ${c.ok ? "" : "nao"} nivel${c.nivel}" title="${esc(c.desc)}"><b>${c.icone} ${esc(c.nome)} ${medalha(c)}</b>${esc(c.desc)}
+        ${c.niveis > 1 && c.proxima ? `<div class="progresso"><span style="width:${Math.min(100, Math.round(c.valor / c.proxima * 100))}%"></span></div><small>${c.valor}/${c.proxima}</small>` : ""}</div>`).join("")}</div>
+      <p class="suave">🥉 bronze · 🥈 prata · 🥇 ouro. Tudo é calculado sozinho a partir dos resultados.</p></section>
     ${blocos || `<p class="suave">Ainda não jogou nenhum evento.</p>`}
     ${(j.decks || []).length ? `<section class="cartao"><h3>Listas salvas</h3><ul>${j.decks.map((d) => `<li><strong>${esc(d.nome)}</strong> <span class="tag">${esc(FORMATOS[d.formato]?.nome || "")}</span> <a href="${esc(d.link)}" target="_blank" rel="noopener">LigaMagic</a> ${d.validacao ? (d.validacao.ok ? "✔" : "✖") : ""}</li>`).join("")}</ul></section>` : ""}
     ${meusCasuais.length ? `<section class="cartao"><h3>Partidas casuais</h3><p>${meusCasuais.length} partidas · ${vitCasuais} vitórias <span class="suave">(não contam para o competitivo)</span></p></section>` : ""}`;

@@ -85,6 +85,7 @@ import("../js/regras.js").then(({ decksDoFormato, estatisticasJogador, conquista
   assert.equal(st.titulos, 1); assert.equal(st.tops, 1);
   const cq = conquistas({ pauper: { stats: st, vingancas: 0 } });
   assert.ok(cq.find((c) => c.nome === "Campeão").ok);
-  assert.ok(!cq.find((c) => c.nome === "Tricampeão").ok);
+  const camp = cq.find((c) => c.nome === "Campeão");
+  assert.equal(camp.nivel, 1); assert.equal(camp.proxima, 3);
   console.log("todos os testes passaram");
 });
