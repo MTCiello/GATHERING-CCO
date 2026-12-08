@@ -540,3 +540,55 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .mesa-jogo .painel.extras .rot .info, .mesa-jogo .painel.modo-cmd .rot .info { padding-bottom: 112px !important; }
 .mesa-jogo.laterais .rot .minis { grid-template-rows: auto; bottom: 48px; }
 .mesa-jogo.laterais .painel.extras .rot .info, .mesa-jogo.laterais .painel.modo-cmd .rot .info { padding-bottom: 84px !important; }
+
+/* ---------- Folha do jogador (dano de comandante e marcadores) ---------- */
+.jp-fundo { position: absolute; inset: 0; z-index: 40; background: rgba(0,0,0,.55); }
+.jp-fundo[hidden] { display: none; }
+.jp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(94vw, 520px); max-height: 88vh; overflow-y: auto;
+  background: #f3ece2; color: #1d1d1b; border-radius: 24px; padding: 16px; box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+.jp.g180 { transform: translate(-50%, -50%) rotate(180deg); }
+.jp.g90, .jp.gm90 { width: min(90vh, 600px); max-height: 92vw; }
+.jp.g90 { transform: translate(-50%, -50%) rotate(90deg); }
+.jp.gm90 { transform: translate(-50%, -50%) rotate(-90deg); }
+@media (prefers-reduced-motion: no-preference) { .jp { animation: jp-entra .22s cubic-bezier(.34,1.56,.64,1); } }
+@keyframes jp-entra { from { opacity: 0; scale: .9; } }
+.jp-topo { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.jp-abas { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: #e4d8c8; border-radius: 14px; }
+.mesa-jogo .jp-abas button { min-height: 44px; border-radius: 10px; background: transparent; color: #5e5850; border: 0; font-weight: 700; }
+.mesa-jogo .jp-abas button[aria-selected="true"] { background: #f3ece2; color: #1d1d1b; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.mesa-jogo .jp-x { width: 48px; height: 48px; padding: 0; border-radius: 50%; background: transparent; color: #1d1d1b; border: 0; font-size: 1.4rem; }
+.jp-grade { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.jp-grade.q5, .jp-grade.q6 { grid-template-columns: repeat(3, 1fr); }
+.q-cmd { position: relative; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden; background-size: cover; background-position: center 30%; box-shadow: inset 0 0 0 999px rgba(0,0,0,.28); }
+.q-cmd.perigo { box-shadow: inset 0 0 0 999px rgba(0,0,0,.28), inset 0 0 0 4px #FB6900; }
+.q-cmd.morte { box-shadow: inset 0 0 0 999px rgba(120,0,0,.45), inset 0 0 0 4px #F70B17; }
+.mesa-jogo .q-cmd .q-mais { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.q-cmd b, .q-cmd.eu b { font-family: var(--mono); font-weight: 400; font-size: clamp(2.4rem, 12vmin, 3.6rem); line-height: 1; text-shadow: 0 2px 10px rgba(0,0,0,.8); color: #fff; }
+.q-cmd small { font-size: .8rem; font-weight: 700; text-shadow: 0 1px 6px rgba(0,0,0,.9); color: #fff; max-width: 90%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-cmd.eu { display: flex; flex-direction: column; align-items: center; justify-content: center; filter: grayscale(.6); opacity: .75; }
+.mesa-jogo .q-cmd .q-menos { position: absolute; left: 6px; bottom: 6px; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; border: 1.5px solid rgba(255,255,255,.8); font-size: 1.5rem; line-height: 1; font-weight: 400; }
+.mesa-jogo .q-cmd .q-menos:disabled { opacity: .3; }
+.mesa-jogo .q-mais:active { background: rgba(255,255,255,.12); }
+.jp-dica { color: #5e5850; font-size: .85rem; margin: 12px 0 4px; text-align: center; }
+.jp-check { color: #1d1d1b; justify-content: center; }
+.jp-cont { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.q-cont { position: relative; border-radius: 14px; background: #e9dfd2; }
+.q-cont.on { background: #fff6ea; box-shadow: inset 0 0 0 2px #FB6900; }
+.q-cont.liga { background: #FB6900; }
+.q-cont.perigo { box-shadow: inset 0 0 0 2px #F70B17; }
+.mesa-jogo .q-cont .q-mais { width: 100%; min-height: 92px; padding: 10px 4px; border: 0; border-radius: 14px; background: transparent; color: #423431; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.q-cont svg { width: 30px; height: 30px; }
+.q-cont small { font-size: .78rem; font-weight: 700; }
+.q-cont b { position: absolute; top: 6px; right: 8px; font-family: var(--mono); font-weight: 500; font-size: 1.2rem; color: #1d1d1b; }
+.mesa-jogo .q-cont .q-menos { position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: #1d1d1b; color: #f3ece2; border: 0; font-size: 1.1rem; line-height: 1; }
+.jp-rodape { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; color: #5e5850; }
+.jp-rodape b { font-family: var(--mono); color: #1d1d1b; font-size: 1.2rem; }
+.mesa-jogo .jp-arte { background: transparent; color: #1d1d1b; border: 2px solid #1d1d1b; border-radius: 10px; min-height: 44px; }
+.jp.g90, .jp.gm90 { padding: 12px; }
+.jp.g90 .jp-topo, .jp.gm90 .jp-topo { margin-bottom: 8px; }
+.jp.g90 .jp-grade, .jp.gm90 .jp-grade { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.jp.g90 .jp-grade.q5, .jp.gm90 .jp-grade.q5, .jp.g90 .jp-grade.q6, .jp.gm90 .jp-grade.q6 { grid-template-columns: repeat(3, 1fr); }
+.jp.g90 .q-cmd, .jp.gm90 .q-cmd { aspect-ratio: 3 / 2.2; }
+.jp.g90 .jp-grade.q5 .q-cmd, .jp.gm90 .jp-grade.q5 .q-cmd, .jp.g90 .jp-grade.q6 .q-cmd, .jp.gm90 .jp-grade.q6 .q-cmd { aspect-ratio: 2 / 1; }
+.jp.g90 .jp-dica, .jp.gm90 .jp-dica { font-size: .75rem; margin: 8px 0 0; }
+.jp.g90 .jp-check, .jp.gm90 .jp-check { margin: 0; font-size: .85rem; }

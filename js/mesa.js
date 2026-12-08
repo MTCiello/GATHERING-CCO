@@ -2,9 +2,9 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081632";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081632";
-import { FORMATOS } from "./formatos.js?v=202612081632";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081640";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081640";
+import { FORMATOS } from "./formatos.js?v=202612081640";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -14,6 +14,19 @@ const CONTADORES = [
   ["experiencia", "✨", "Experiência"], ["tesouro", "💰", "Tesouros"], ["rad", "☢️", "Rad"], ["tempestade", "🌀", "Tempestade (storm)"]
 ];
 let relogio = null, wake = null;
+const IC_CONT = {
+  veneno: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
+  imposto: '<path d="M6 21h12M8 21V9h8v12M8 9V5h2v2h4V5h2v4"/>',
+  energia: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  experiencia: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
+  tesouro: '<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M5 9a7 5 0 0 1 14 0M3 13h18M12 12v3"/>',
+  rad: '<circle cx="12" cy="12" r="2"/><path d="M12 10V3a9 9 0 0 1 7.8 4.5L13.7 11M10.3 11 4.2 7.5A9 9 0 0 1 12 3M13.7 13l6.1 3.5A9 9 0 0 1 4.2 16.5l6.1-3.5"/>',
+  tempestade: '<path d="M4 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M5 16h6"/>',
+  monarca: '<path d="M3 18h18M4 18l-1-10 5 4 4-7 4 7 5-4-1 10"/>',
+  iniciativa: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  bencao: '<path d="M4 21V10l4-3v14M10 21V5l4-2v18M16 21V9l4 2v10"/>'
+};
+const svgC = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${IC_CONT[k] || ""}</svg>`;
 const IC = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   hist: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
@@ -219,6 +232,7 @@ function jogo(main, ctx, st) {
       </div>
     </div>
     <div id="folha" class="folha" hidden></div>
+    <div id="jp" class="jp-fundo" hidden></div>
     <div id="sorteio" class="sorteio" hidden></div>
   </div>`;
 
@@ -251,7 +265,7 @@ function jogo(main, ctx, st) {
         <div class="nomej">Dano de ${esc(fonte.nome)}${m.endsWith("b") ? " (parceiro)" : ""}</div>` : `
         <div class="delta">${deltas[i] ? (deltas[i].v > 0 ? "+" : "") + deltas[i].v : ""}</div>
         <div class="linha-vida"><span class="bola">−</span><span class="vida">${j.eliminado ? "×" : j.vida}</span><span class="bola">+</span></div>
-        <button class="nomej" data-extras aria-expanded="${p.classList.contains("extras")}" aria-label="${esc(j.nome)}: dano de comandante, marcadores e arte">${esc(j.nome)}<i aria-hidden="true">•••</i></button>${inicial ? `<span class="chip ouro">começa</span>` : ""}
+        <button class="nomej" data-extras aria-haspopup="dialog" aria-label="${esc(j.nome)}: dano de comandante, marcadores e arte">${esc(j.nome)}<i aria-hidden="true">•••</i></button>${inicial ? `<span class="chip ouro">começa</span>` : ""}
         <div class="chips">${chips.join("")}</div>`;
     $(".info", p).classList.toggle("eliminado", j.eliminado);
     // Miniaturas de dano de comandante: uma por jogador, com a arte dele. Tocar troca os botões para contar esse dano.
@@ -328,9 +342,7 @@ function jogo(main, ctx, st) {
     $(".info", p).addEventListener("click", (e) => {
       if (!e.target.closest("[data-extras]")) return;
       e.stopPropagation();
-      p.classList.toggle("extras");
-      if (!p.classList.contains("extras")) modoCmd[i] = null;
-      pintarPainel(i);
+      abrirJogador(i, "cmd");
     });
     $(".minis", p).addEventListener("click", (e) => {
       const b = e.target.closest(".mini"); if (!b) return;
@@ -429,6 +441,85 @@ function jogo(main, ctx, st) {
     };
     render();
     caixa.hidden = false;
+  }
+
+  // ---- Folha do jogador: dano de comandante em quadros grandes e marcadores, virada para quem senta ali ----
+  function abrirJogador(i, aba) {
+    const fundo = $("#jp");
+    const j = st.jogadores[i];
+    const giro = lay.l[i][3];
+    const render = () => {
+      const fontes = [];
+      st.jogadores.forEach((o, k) => {
+        fontes.push([String(k), o, k === i]);
+        if (o.parceiro && k !== i) fontes.push([k + "b", o, false]);
+      });
+      const quadro = ([k, o, eu]) => {
+        const v = j.cmd[k] || 0;
+        const bg = o.arte ? `background-image:url('${esc(o.arte)}')` : `background:${esc(o.cor)}`;
+        if (eu) return `<div class="q-cmd eu" style="${bg}"><b>eu</b><small>${esc(o.nome)}</small></div>`;
+        return `<div class="q-cmd ${v >= 21 ? "morte" : v >= 15 ? "perigo" : ""}" style="${bg}">
+          <button class="q-mais" data-q="cmd:${k}" data-d="1" aria-label="Somar 1 de dano de ${esc(o.nome)}${k.endsWith("b") ? " (parceiro)" : ""}"><b>${v}</b>
+            <small>${esc(o.nome)}${k.endsWith("b") ? " · parceiro" : ""}</small></button>
+          <button class="q-menos" data-q="cmd:${k}" data-d="-1" aria-label="Tirar 1 de dano de ${esc(o.nome)}" ${v ? "" : "disabled"}>−</button></div>`;
+      };
+      const marcador = ([k, , nm]) => {
+        const v = j.cont[k] || 0;
+        return `<div class="q-cont ${v ? "on" : ""} ${k === "veneno" && v >= 7 ? "perigo" : ""}">
+          <button class="q-mais" data-q="cont:${k}" data-d="1" aria-label="Somar ${k === "imposto" ? 2 : 1} em ${nm}">${svgC(k)}<small>${esc(nm.split(" (")[0].replace("Imposto do comandante", "Imposto"))}</small>${v ? `<b>${v}</b>` : ""}</button>
+          ${v ? `<button class="q-menos" data-q="cont:${k}" data-d="-1" aria-label="Tirar de ${nm}">−</button>` : ""}</div>`;
+      };
+      const alterna = (k, nm, on) => `<div class="q-cont ${on ? "on liga" : ""}"><button class="q-mais" data-tg="${k}" aria-pressed="${on}">${svgC(k)}<small>${nm}</small></button></div>`;
+      fundo.innerHTML = `<div class="jp g${giro < 0 ? "m" + -giro : giro}" role="dialog" aria-label="${esc(j.nome)}">
+        <div class="jp-topo">
+          <div class="jp-abas" role="tablist"><button role="tab" data-jaba="cmd" aria-selected="${aba === "cmd"}">Comandante</button><button role="tab" data-jaba="cont" aria-selected="${aba === "cont"}">Marcadores</button></div>
+          <button class="jp-x" data-jfechar aria-label="Fechar">✕</button>
+        </div>
+        ${aba === "cmd" ? `
+          <div class="jp-grade q${Math.min(fontes.length, 6)}">${fontes.map(quadro).join("")}</div>
+          <p class="jp-dica">Toque no quadro para somar 1 de dano. Use − para tirar. 21 de um mesmo comandante elimina${st.cmdVida ? " e o dano também sai da vida" : ""}.</p>
+          <label class="check jp-check"><input type="checkbox" data-parceiro ${j.parceiro ? "checked" : ""}> ${esc(j.nome)} joga com comandante parceiro</label>` : `
+          <div class="jp-cont">${alterna("monarca", "Monarca", st.monarca === i)}${alterna("iniciativa", "Iniciativa", st.iniciativa === i)}${alterna("bencao", "Bênção", !!j.bencao)}
+            ${CONTADORES.map(marcador).join("")}</div>
+          <div class="jp-rodape"><span>Vida <b>${j.vida}</b></span><button class="jp-arte" data-jarte>Trocar arte</button></div>`}
+      </div>`;
+      fundo.hidden = false;
+      $$("[data-jaba]", fundo).forEach((b) => b.addEventListener("click", () => { aba = b.dataset.jaba; render(); }));
+      $("[data-jfechar]", fundo).addEventListener("click", fechar);
+      $("[data-jarte]", fundo)?.addEventListener("click", () => { fechar(); abrirSobre(i, "fundo"); });
+      $("[data-parceiro]", fundo)?.addEventListener("change", (e) => { j.parceiro = e.target.checked; salvar(); pintar(); render(); });
+      $$("[data-q]", fundo).forEach((b) => b.addEventListener("click", () => {
+        const [grupo, k] = b.dataset.q.split(":");
+        let d = +b.dataset.d;
+        marcar();
+        if (grupo === "cmd") {
+          const novo = Math.max(0, (j.cmd[k] || 0) + d);
+          const real = novo - (j.cmd[k] || 0);
+          if (!real) { st.desfazer.pop(); return; }
+          j.cmd[k] = novo;
+          if (st.cmdVida) j.vida -= real;
+          registrar(`${j.nome}: ${real > 0 ? "+" : ""}${real} de dano de comandante de ${st.jogadores[+k.replace("b", "")].nome}`);
+        } else {
+          if (k === "imposto") d *= 2;
+          j.cont[k] = Math.max(0, (j.cont[k] || 0) + d);
+        }
+        verificarEliminacao(j);
+        salvar(); pintarPainel(i); render();
+      }));
+      $$("[data-tg]", fundo).forEach((b) => b.addEventListener("click", () => {
+        marcar();
+        const k = b.dataset.tg;
+        if (k === "bencao") j.bencao = !j.bencao;
+        else {
+          st[k] = st[k] === i ? null : i;
+          if (st[k] === i) registrar(`${j.nome} ${k === "monarca" ? "virou o monarca" : "pegou a iniciativa"}`);
+        }
+        salvar(); pintar(); render();
+      }));
+    };
+    const fechar = () => { fundo.hidden = true; fundo.innerHTML = ""; pintar(); };
+    fundo.onclick = (e) => { if (e.target === fundo) fechar(); };
+    render();
   }
 
   // ---- Turnos ----
