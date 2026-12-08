@@ -2,9 +2,9 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081752";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081752";
-import { FORMATOS } from "./formatos.js?v=202612081752";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081758";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081758";
+import { FORMATOS } from "./formatos.js?v=202612081758";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -29,6 +29,7 @@ const IC_CONT = {
 const svgC = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${IC_CONT[k] || ""}</svg>`;
 const IC = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  sair: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/>',
   hist: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
   alvo: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
   dado: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.3" fill="currentColor"/><circle cx="15" cy="15" r="1.3" fill="currentColor"/><circle cx="15" cy="9" r="1.3" fill="currentColor"/><circle cx="9" cy="15" r="1.3" fill="currentColor"/>',
@@ -166,7 +167,7 @@ function jogo(main, ctx, st) {
   refazerMesa = () => { if (document.body.classList.contains("em-jogo") && $(".mesa-jogo")) jogo(main, ctx, st); };
   const lay = (lateral ? LUGARES : PONTAS)[n];
   // Itens do menu em volta do relógio, em sentido horário a partir do topo.
-  const RADIAL = [["opcoes", "menu", "Opções"], ["desfazer", "desfazer", "Desfazer"], ["pausar", "pausa", "Pausar"],
+  const RADIAL = [["sair", "sair", "Sair da mesa"], ["opcoes", "menu", "Opções"], ["desfazer", "desfazer", "Desfazer"], ["pausar", "pausa", "Pausar"],
     ["jogadores", "gente", "Jogadores"], ["dados", "dado", "Dados e moeda"], ["sortear", "alvo", "Sortear jogador"], ["historico", "hist", "Histórico"]];
   main.innerHTML = `<div class="mesa-jogo n${n} ${lateral ? "laterais" : "pontas"}" style="grid-template-rows:${lay.linhas};grid-template-columns:repeat(${lay.cols},1fr)">
     ${st.jogadores.map((_, i) => { const [r, c, span, giro] = lay.l[i]; return `<div class="painel" data-i="${i}" style="grid-area:${r} / ${c} / ${r + 1} / ${c + span}">
@@ -816,6 +817,8 @@ function jogo(main, ctx, st) {
     const r = b.dataset.r;
     if (r === "desfazer") { desfazer(); return; } // fica aberto para desfazer várias vezes
     menuRadial(false);
+    // Volta para o resto do app; a partida fica salva e continua quando a Mesa abrir de novo.
+    if (r === "sair") { location.hash = "#/"; return; }
     if (r === "opcoes") abrirMenu("jogo");
     if (r === "historico") abrirMenu("historico");
     if (r === "dados") abrirMenu("dados");

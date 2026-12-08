@@ -509,7 +509,7 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .r-item:active { background: #2c2926; }
 .radial.aberto .r-item { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) rotate(var(--ang)) translateY(-86px) rotate(calc(-1 * var(--ang))) scale(1); }
 @media (prefers-reduced-motion: no-preference) {
-  .r-item { transition: transform .22s cubic-bezier(.5,0,.75,0) calc((6 - var(--k)) * 18ms), opacity .18s ease calc((6 - var(--k)) * 18ms); }
+  .r-item { transition: transform .22s cubic-bezier(.5,0,.75,0) calc((7 - var(--k)) * 18ms), opacity .18s ease calc((7 - var(--k)) * 18ms); }
   .radial.aberto .r-item { transition: transform .34s cubic-bezier(.34,1.56,.64,1) calc(var(--k) * 30ms), opacity .12s ease calc(var(--k) * 30ms); }
   #relogio { transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
   #relogio:active { transform: translate(-50%, -50%) scale(.92); }
