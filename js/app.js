@@ -1,12 +1,12 @@
 // GATHERING CCÓ: roteador e telas.
-import * as D from "./dados.js";
-import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js";
-import * as R from "./regras.js";
-import * as P from "./pareamento.js";
-import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js";
-import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js";
-import { telaMesa, pararMesa } from "./mesa.js";
-import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js";
+import * as D from "./dados.js?v=202612081353";
+import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081353";
+import * as R from "./regras.js?v=202612081353";
+import * as P from "./pareamento.js?v=202612081353";
+import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081353";
+import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081353";
+import { telaMesa, pararMesa } from "./mesa.js?v=202612081353";
+import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081353";
 
 const main = $("#conteudo");
 let jogadores = {}; // id -> jogador

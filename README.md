@@ -85,3 +85,7 @@ python3 -m http.server 8000
 ```
 
 e acesse <http://localhost:8000>.
+
+## Publicar uma versão nova
+
+Antes de cada commit que muda o site, rode `sh tools/versao.sh`. Ele troca a versão nos endereços dos arquivos para o navegador não ficar com a versão antiga guardada.

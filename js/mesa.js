@@ -2,8 +2,8 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao } from "./ui.js";
-import { FORMATOS } from "./formatos.js";
+import { esc, $, $$, acao } from "./ui.js?v=202612081353";
+import { FORMATOS } from "./formatos.js?v=202612081353";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
