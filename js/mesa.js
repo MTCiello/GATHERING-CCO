@@ -2,9 +2,9 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081543";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081543";
-import { FORMATOS } from "./formatos.js?v=202612081543";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081625";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081625";
+import { FORMATOS } from "./formatos.js?v=202612081625";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -21,18 +21,36 @@ const IC = {
   dado: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.3" fill="currentColor"/><circle cx="15" cy="15" r="1.3" fill="currentColor"/><circle cx="15" cy="9" r="1.3" fill="currentColor"/><circle cx="9" cy="15" r="1.3" fill="currentColor"/>',
   cont: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
   arte: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-8 7"/>',
-  passar: '<path d="M5 12h12M13 6l6 6-6 6"/>'
+  passar: '<path d="M5 12h12M13 6l6 6-6 6"/>',
+  relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  desfazer: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  pausa: '<path d="M9 5v14M15 5v14"/>',
+  play: '<path d="M7 5l12 7-12 7z"/>'
 };
 const svg = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
 
 // Lugares na mesa, no estilo Lifetap: com 4 ou mais, os jogadores ficam dos lados do celular deitado.
 // Cada lugar: [linha, coluna, colunas ocupadas, giro]. A ordem dos índices segue o sentido horário.
+const PONTAS = {
+  2: { linhas: "1fr 1fr", cols: 1, l: [[2, 1, 1, 0], [1, 1, 1, 180]] },
+  3: { linhas: "1fr 1fr", cols: 2, l: [[2, 1, 1, 0], [1, 1, 2, 180], [2, 2, 1, 0]] },
+  4: { linhas: "1fr 1fr", cols: 2, l: [[2, 1, 1, 0], [1, 1, 1, 180], [1, 2, 1, 180], [2, 2, 1, 0]] },
+  5: { linhas: "1fr 1fr", cols: 6, l: [[2, 1, 2, 0], [1, 1, 3, 180], [1, 4, 3, 180], [2, 5, 2, 0], [2, 3, 2, 0]] },
+  6: { linhas: "1fr 1fr", cols: 3, l: [[2, 1, 1, 0], [1, 1, 1, 180], [1, 2, 1, 180], [1, 3, 1, 180], [2, 3, 1, 0], [2, 2, 1, 0]] }
+};
 const LUGARES = {
   2: { linhas: "1fr auto 1fr", cols: 1, l: [[3, 1, 1, 0], [1, 1, 1, 180]] },
   3: { linhas: "1fr auto 1fr", cols: 2, l: [[3, 1, 1, 90], [1, 1, 2, 180], [3, 2, 1, -90]] },
   4: { linhas: "1fr auto 1fr", cols: 2, l: [[3, 1, 1, 90], [1, 1, 1, 90], [1, 2, 1, -90], [3, 2, 1, -90]] },
   5: { linhas: "1fr auto 1fr .8fr", cols: 2, l: [[4, 1, 2, 0], [3, 1, 1, 90], [1, 1, 1, 90], [1, 2, 1, -90], [3, 2, 1, -90]] },
   6: { linhas: "1fr 1fr auto 1fr", cols: 2, l: [[4, 1, 1, 90], [2, 1, 1, 90], [1, 1, 1, 90], [1, 2, 1, -90], [2, 2, 1, -90], [4, 2, 1, -90]] }
+};
+// Altura (em %) da emenda onde fica o relógio: a linha "auto" nos lados, ou o meio da tela.
+const costura = (lay) => {
+  const fr = lay.linhas.split(" ").map((x) => (x === "auto" ? null : parseFloat(x)));
+  const k = fr.indexOf(null); if (k < 0) return 50;
+  const tot = fr.reduce((s, x) => s + (x || 0), 0);
+  return Math.round(fr.slice(0, k).reduce((s, x) => s + x, 0) / tot * 1000) / 10;
 };
 const linhaBarra = (n) => LUGARES[n].linhas.split(" ").indexOf("auto") + 1;
 
@@ -74,6 +92,9 @@ export async function telaMesa(main, ctx) {
           <option value="cronometro">Cronômetro (só conta)</option>
           ${[45, 60, 75, 90, 120].map((m) => `<option value="${m}" ${String(cfg.modoTempo) === String(m) ? "selected" : ""}>Regressivo de ${m} min</option>`).join("")}</select></label>
       </div>
+      <label>Onde as pessoas sentam <select name="posicao">
+        <option value="pontas" ${cfg.posicao !== "laterais" ? "selected" : ""}>Nas duas pontas do celular (frente a frente)</option>
+        <option value="laterais" ${cfg.posicao === "laterais" ? "selected" : ""}>Dos lados do celular deitado</option></select></label>
       <label class="check"><input type="checkbox" name="sortear" ${cfg.sortear === false ? "" : "checked"}> Sortear quem começa</label>
       <label class="check"><input type="checkbox" name="cmdVida" ${cfg.cmdVida === false ? "" : "checked"}> Dano de comandante também tira vida</label>
       <h3>Jogadores</h3>
@@ -131,12 +152,12 @@ export async function telaMesa(main, ctx) {
       arteEscolhida: form["x" + i].value ? JSON.parse(form["x" + i].value) : null
     }));
     localStorage.setItem(CHAVE_CFG, JSON.stringify({ formato: form.formato.value, n, vida: +form.vida.value,
-      modoTempo: form.modoTempo.value, sortear: form.sortear.checked, cmdVida: form.cmdVida.checked, jogadores: base }));
+      modoTempo: form.modoTempo.value, sortear: form.sortear.checked, cmdVida: form.cmdVida.checked, posicao: form.posicao.value, jogadores: base }));
     const artes = await Promise.all(base.map((b) => (b.arteEscolhida?.arte ? b.arteEscolhida.arte : arteDaCarta(b.arte))));
     const vida = +form.vida.value;
     const inicial = form.sortear.checked ? Math.floor(Math.random() * n) : 0;
     const st = {
-      formato: form.formato.value, vidaInicial: vida, cmdVida: form.cmdVida.checked,
+      formato: form.formato.value, vidaInicial: vida, cmdVida: form.cmdVida.checked, posicao: form.posicao.value,
       modoTempo: form.modoTempo.value === "cronometro" ? "cronometro" : "regressivo", limiteMin: +form.modoTempo.value || 0,
       inicio: Date.now(), pausadoEm: null, pausaTotal: 0, turno: 1, vez: inicial, inicial, turnoInicio: Date.now(),
       mostrarInicial: form.sortear.checked, monarca: null, iniciativa: null, diaNoite: null, log: [], desfazer: [],
@@ -175,24 +196,27 @@ function jogo(main, ctx, st) {
     if (!morto && j.eliminado) { j.eliminado = false; j.eliminadoNoTurno = null; }
   };
 
-  const lay = LUGARES[n];
-  main.innerHTML = `<div class="mesa-jogo n${n}" style="grid-template-rows:${lay.linhas};grid-template-columns:repeat(${lay.cols},1fr)">
+  const lateral = st.posicao === "laterais";
+  const lay = (lateral ? LUGARES : PONTAS)[n];
+  // Itens do menu em volta do relógio, em sentido horário a partir do topo.
+  const RADIAL = [["opcoes", "menu", "Opções"], ["desfazer", "desfazer", "Desfazer"], ["pausar", "pausa", "Pausar"],
+    ["dados", "dado", "Dados e moeda"], ["sortear", "alvo", "Sortear jogador"], ["historico", "hist", "Histórico"]];
+  main.innerHTML = `<div class="mesa-jogo n${n} ${lateral ? "laterais" : "pontas"}" style="grid-template-rows:${lay.linhas};grid-template-columns:repeat(${lay.cols},1fr)">
     ${st.jogadores.map((_, i) => { const [r, c, span, giro] = lay.l[i]; return `<div class="painel" data-i="${i}" style="grid-area:${r} / ${c} / ${r + 1} / ${c + span}">
       <div class="rot g${giro < 0 ? "m" + -giro : giro}">
-        <button class="menos" aria-label="Tirar"><span>−</span></button><button class="mais" aria-label="Pôr"><span>+</span></button>
+        <button class="menos" aria-label="Tirar"></button><button class="mais" aria-label="Pôr"></button>
         <div class="info"></div>
         <button class="canto esq" data-abrir="cont" aria-label="Contadores">${svg("cont")}</button>
         <button class="canto dir" data-abrir="fundo" aria-label="Arte do painel">${svg("arte")}</button>
         <div class="minis"></div>
-        <button class="passar" data-abrir="passar" hidden>Passar ${svg("passar")}</button>
+        <button class="passar" data-abrir="passar" hidden aria-label="Passar o turno"><span class="ptxt">Passar</span>${svg("passar")}</button>
         <div class="sobre" hidden></div>
       </div></div>`; }).join("")}
-    <div class="barra-mesa" style="grid-row:${linhaBarra(n)};grid-column:1 / -1">
-      <button id="menu-mesa" aria-label="Menu">${svg("menu")}</button>
-      <button id="hist-mesa" aria-label="Histórico">${svg("hist")}</button>
-      <button id="relogio" aria-label="Tempo de jogo: tocar pausa">--:--</button>
-      <button id="sortear-mesa" aria-label="Sortear jogador">${svg("alvo")}</button>
-      <button id="dados-mesa" aria-label="Dados e moeda">${svg("dado")}</button>
+    <div class="centro" style="top:${costura(lay)}%">
+      <div class="radial" id="radial">
+        ${RADIAL.map(([a, ic, rot], k) => `<button class="r-item" data-r="${a}" aria-label="${rot}" title="${rot}" style="--ang:${k * 60}deg;--k:${k}">${svg(ic)}</button>`).join("")}
+        <button id="relogio" aria-expanded="false" aria-label="Tempo de jogo. Tocar abre o menu">--:--</button>
+      </div>
     </div>
     <div id="folha" class="folha" hidden></div>
     <div id="sorteio" class="sorteio" hidden></div>
@@ -206,7 +230,7 @@ function jogo(main, ctx, st) {
     const j = st.jogadores[i];
     const p = $(`.painel[data-i="${i}"]`);
     const rot = $(".rot", p);
-    rot.style.background = j.arte ? `linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.45)), url("${j.arte}") center/cover` : j.cor;
+    rot.style.background = j.arte ? `radial-gradient(ellipse at center, rgba(0,0,0,.35), rgba(0,0,0,.1) 70%), url("${j.arte}") center 30%/cover` : j.cor;
     p.style.setProperty("--cor", j.cor);
     p.classList.toggle("morto", j.eliminado);
     p.classList.toggle("da-vez", st.vez === i && !j.eliminado);
@@ -220,12 +244,12 @@ function jogo(main, ctx, st) {
     const inicial = st.mostrarInicial && st.inicial === i && st.turno === 1;
     const fonte = m != null ? st.jogadores[+m.replace("b", "")] : null;
     $(".info", p).innerHTML = m != null ? `
-        <div class="nomej">Dano de ${esc(fonte.nome)}${m.endsWith("b") ? " (parceiro)" : ""}</div>
-        <div class="vida cmd">${j.cmd[m] || 0}</div>
-        <div class="delta">${deltas[i] ? (deltas[i].v > 0 ? "+" : "") + deltas[i].v : `vida ${j.vida}`}</div>` : `
-        <div class="nomej">${esc(j.nome)}${inicial ? ` <span class="chip ouro">começa</span>` : ""}</div>
-        <div class="vida">${j.eliminado ? "×" : j.vida}</div>
+        <div class="delta">${deltas[i] ? (deltas[i].v > 0 ? "+" : "") + deltas[i].v : `vida ${j.vida}`}</div>
+        <div class="linha-vida"><span class="bola">−</span><span class="vida cmd">${j.cmd[m] || 0}</span><span class="bola">+</span></div>
+        <div class="nomej">Dano de ${esc(fonte.nome)}${m.endsWith("b") ? " (parceiro)" : ""}</div>` : `
         <div class="delta">${deltas[i] ? (deltas[i].v > 0 ? "+" : "") + deltas[i].v : ""}</div>
+        <div class="linha-vida"><span class="bola">−</span><span class="vida">${j.eliminado ? "×" : j.vida}</span><span class="bola">+</span></div>
+        <div class="nomej">${esc(j.nome)}${inicial ? ` <span class="chip ouro">começa</span>` : ""}</div>
         <div class="chips">${chips.join("")}</div>`;
     $(".info", p).classList.toggle("eliminado", j.eliminado);
     // Miniaturas de dano de comandante: uma por jogador, com a arte dele. Tocar troca os botões para contar esse dano.
@@ -429,15 +453,26 @@ function jogo(main, ctx, st) {
       txt = resta > 0 ? fmt(resta) : "Tempo!";
       el.classList.toggle("acabou", resta <= 0);
     } else txt = fmt(d);
-    el.innerHTML = `<span>${txt}</span><small>T${st.turno}</small>`;
+    el.innerHTML = `${svg(st.pausadoEm ? "pausa" : "relogio")}<span>${txt}</span><small>T${st.turno}</small>`;
     el.classList.toggle("pausado", !!st.pausadoEm);
+    const bp = $('[data-r="pausar"]');
+    if (bp) { bp.innerHTML = svg(st.pausadoEm ? "play" : "pausa"); bp.setAttribute("aria-label", st.pausadoEm ? "Continuar tempo" : "Pausar tempo"); }
   }
   clearInterval(relogio); relogio = setInterval(tick, 1000);
-  $("#relogio").addEventListener("click", () => {
+  const alternarPausa = () => {
     if (st.pausadoEm) { st.pausaTotal += Date.now() - st.pausadoEm; st.pausadoEm = null; }
     else st.pausadoEm = Date.now();
+    registrar(st.pausadoEm ? "Tempo pausado" : "Tempo retomado");
     salvar(); tick();
-  });
+  };
+  // Menu circular: os círculos saem de dentro do relógio e voltam para dentro ao fechar.
+  const radial = $("#radial");
+  const menuRadial = (abrir) => {
+    radial.classList.toggle("aberto", abrir);
+    $("#relogio").setAttribute("aria-expanded", String(abrir));
+  };
+  $("#relogio").addEventListener("click", (e) => { e.stopPropagation(); menuRadial(!radial.classList.contains("aberto")); });
+  document.addEventListener("pointerdown", (e) => { if (radial.isConnected && !radial.contains(e.target)) menuRadial(false); }, true);
 
   // ---- Sorteios ----
   function mostrarSorteio(texto, destaque = null) {
@@ -489,7 +524,7 @@ function jogo(main, ctx, st) {
       const a = b.dataset.a;
       if (a === "desfazer") { desfazer(); return abrirMenu("jogo"); }
       f.hidden = true;
-      if (a === "pausar") $("#relogio").click();
+      if (a === "pausar") alternarPausa();
       if (a === "dia") { marcar(); st.diaNoite = st.diaNoite === "dia" ? "noite" : "dia"; registrar(st.diaNoite === "dia" ? "Virou dia" : "Virou noite"); salvar(); pintar(); mostrarSorteio(st.diaNoite === "dia" ? "☀️<b>Dia</b>" : "🌙<b>Noite</b>"); }
       if (a === "moeda") mostrarSorteio(`🪙<b>${Math.random() < 0.5 ? "Cara" : "Coroa"}</b>`);
       if (a === "jogador") { const k = Math.floor(Math.random() * n); mostrarSorteio(`🎯<b>${esc(st.jogadores[k].nome)}</b>`, k); }
@@ -513,10 +548,17 @@ function jogo(main, ctx, st) {
       if (a === "encerrar") encerrar();
     }));
   }
-  $("#menu-mesa").addEventListener("click", () => abrirMenu("jogo"));
-  $("#hist-mesa").addEventListener("click", () => abrirMenu("historico"));
-  $("#dados-mesa").addEventListener("click", () => abrirMenu("dados"));
-  $("#sortear-mesa").addEventListener("click", () => { const k = Math.floor(Math.random() * n); mostrarSorteio(`Sorteado<b>${esc(st.jogadores[k].nome)}</b>`, k); });
+  $$(".r-item").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const r = b.dataset.r;
+    if (r === "desfazer") { desfazer(); return; } // fica aberto para desfazer várias vezes
+    menuRadial(false);
+    if (r === "opcoes") abrirMenu("jogo");
+    if (r === "historico") abrirMenu("historico");
+    if (r === "dados") abrirMenu("dados");
+    if (r === "pausar") alternarPausa();
+    if (r === "sortear") { const k = Math.floor(Math.random() * n); mostrarSorteio(`Sorteado<b>${esc(st.jogadores[k].nome)}</b>`, k); }
+  }));
 
   // ---- Encerrar e registrar ----
   function encerrar() {
