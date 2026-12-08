@@ -597,3 +597,11 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .mesa-jogo .sorteio { z-index: 50; }
 .mesa-jogo .painel:has(.sobre:not([hidden])) { z-index: 30; }
 .mesa-jogo .sorteio > div { background: #111111; }
+@media (orientation: landscape) {
+  .jp.g0, .jp.g180 { width: min(92vw, 640px); max-height: 94vh; padding: 12px; }
+  .jp.g0 .jp-grade, .jp.g180 .jp-grade { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .jp.g0 .jp-grade.q5, .jp.g180 .jp-grade.q5, .jp.g0 .jp-grade.q6, .jp.g180 .jp-grade.q6 { grid-template-columns: repeat(3, 1fr); }
+  .jp.g0 .q-cmd, .jp.g180 .q-cmd { aspect-ratio: 3 / 2.2; }
+  .jp.g0 .jp-dica, .jp.g180 .jp-dica { font-size: .75rem; margin: 8px 0 0; }
+}
+@media (orientation: landscape) { .jp.g0 .jp-grade.q5 .q-cmd, .jp.g180 .jp-grade.q5 .q-cmd, .jp.g0 .jp-grade.q6 .q-cmd, .jp.g180 .jp-grade.q6 .q-cmd { aspect-ratio: 2 / 1; } }

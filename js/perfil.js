@@ -1,8 +1,8 @@
 // "Meu perfil": nome de usuário, foto, listas salvas e pedidos de inscrição.
-import * as D from "./dados.js?v=202612081643";
-import { FORMATOS } from "./formatos.js?v=202612081643";
-import { validarLista } from "./scryfall.js?v=202612081643";
-import { esc, $, $$, aviso, acao, dialogo, dataBR } from "./ui.js?v=202612081643";
+import * as D from "./dados.js?v=202612081647";
+import { FORMATOS } from "./formatos.js?v=202612081647";
+import { validarLista } from "./scryfall.js?v=202612081647";
+import { esc, $, $$, aviso, acao, dialogo, dataBR } from "./ui.js?v=202612081647";
 
 export const ehLinkLiga = (u) => /^https?:\/\/(www\.)?ligamagic\.com\.br\//i.test(u || "");
 export const avatar = (j, grande = false) => j?.foto

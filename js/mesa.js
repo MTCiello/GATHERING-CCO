@@ -2,9 +2,9 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081643";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081643";
-import { FORMATOS } from "./formatos.js?v=202612081643";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081647";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081647";
+import { FORMATOS } from "./formatos.js?v=202612081647";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -68,7 +68,13 @@ const costura = (lay) => {
 const linhaBarra = (n) => LUGARES[n].linhas.split(" ").indexOf("auto") + 1;
 
 
+let orientacaoAtual = null, refazerMesa = null;
+window.addEventListener("resize", () => {
+  const p = window.innerWidth > window.innerHeight;
+  if (orientacaoAtual !== null && p !== orientacaoAtual && refazerMesa) refazerMesa();
+});
 export function pararMesa() {
+  refazerMesa = null; orientacaoAtual = null;
   clearInterval(relogio); relogio = null;
   wake?.release?.().catch(() => {}); wake = null;
   document.body.classList.remove("em-jogo");
@@ -209,7 +215,12 @@ function jogo(main, ctx, st) {
     if (!morto && j.eliminado) { j.eliminado = false; j.eliminadoNoTurno = null; }
   };
 
-  const lateral = st.posicao !== "pontas";
+  // "Dos lados" = jogadores nas bordas compridas da tela. Com a tela deitada, as bordas compridas são em cima e embaixo,
+  // então a grade troca: a informação de cada um sempre aponta para a borda onde a pessoa senta.
+  const paisagem = window.innerWidth > window.innerHeight;
+  const lateral = (st.posicao !== "pontas") !== paisagem;
+  orientacaoAtual = paisagem;
+  refazerMesa = () => { if (document.body.classList.contains("em-jogo") && $(".mesa-jogo")) jogo(main, ctx, st); };
   const lay = (lateral ? LUGARES : PONTAS)[n];
   // Itens do menu em volta do relógio, em sentido horário a partir do topo.
   const RADIAL = [["passar", "passar", "Passar o turno"], ["opcoes", "menu", "Opções"], ["desfazer", "desfazer", "Desfazer"], ["pausar", "pausa", "Pausar"],
