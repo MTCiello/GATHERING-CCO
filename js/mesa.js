@@ -2,9 +2,9 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081716";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081716";
-import { FORMATOS } from "./formatos.js?v=202612081716";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081727";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081727";
+import { FORMATOS } from "./formatos.js?v=202612081727";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -38,7 +38,8 @@ const IC = {
   relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   desfazer: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
   pausa: '<path d="M9 5v14M15 5v14"/>',
-  play: '<path d="M7 5l12 7-12 7z"/>'
+  play: '<path d="M7 5l12 7-12 7z"/>',
+  gente: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 11a3 3 0 1 0 0-6M18 20a6 6 0 0 0-3-5.2"/>'
 };
 const svg = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
 
@@ -92,107 +93,41 @@ async function arteDaCarta(nome) {
   } catch { return null; }
 }
 
-// ---------------- Configuração ----------------
+// ---------------- Começo direto ----------------
+// Sem tela de configuração: a mesa abre com os últimos jogadores (ou 4 padrão). Jogadores entram e saem pelo menu do relógio.
+const novoJogador = (i, vida, base = {}) => ({
+  nome: base.nome || `Jogador ${i + 1}`, jogadorId: base.jogadorId || null, cor: base.cor || CORES[i % CORES.length],
+  arte: /^https?:/.test(base.arte || "") ? base.arte : null, carta: /^https?:/.test(base.arte || "") ? base.carta || "" : "", arteInfo: base.arteInfo || null,
+  vida, cont: {}, bencao: false, cmd: {}, parceiro: false, eliminado: false, eliminadoNoTurno: null
+});
+const lembrarCfg = (st) => localStorage.setItem(CHAVE_CFG, JSON.stringify({
+  formato: st.formato, vida: st.vidaInicial, cmdVida: st.cmdVida, posicao: st.posicao,
+  modoTempo: st.modoTempo === "regressivo" ? String(st.limiteMin) : "cronometro",
+  jogadores: st.jogadores.map(({ nome, jogadorId, cor, arte, carta, arteInfo }) => ({ nome, jogadorId, cor, arte, carta, arteInfo }))
+}));
 export async function telaMesa(main, ctx) {
   const salvo = carregar();
   if (salvo && !salvo.fim) return jogo(main, ctx, salvo);
-  const lista = ctx.listaJogadores;
-  const cfg = JSON.parse(localStorage.getItem(CHAVE_CFG) || "{}");
-  main.innerHTML = `
-    <h2>Mesa casual</h2>
-    <p class="suave">Contador de vida para a mesa: toque à esquerda para tirar vida e à direita para pôr; segure para ir de 10 em 10.
-      Partidas casuais não contam para ranking, rivais nem títulos.</p>
-    <form id="cfg" class="cartao">
-      <div class="cols2">
-        <label>Formato <select name="formato">${Object.entries(FORMATOS).map(([k, f]) => `<option value="${k}" ${cfg.formato === k ? "selected" : ""}>${esc(f.nome)}</option>`).join("")}</select></label>
-        <label>Jogadores <select name="n">${[2, 3, 4, 5, 6].map((n) => `<option ${n === (cfg.n || 4) ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-        <label>Vida inicial <select name="vida">${[20, 25, 30, 40].map((v) => `<option ${v === (cfg.vida || 40) ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-        <label>Tempo <select name="modoTempo">
-          <option value="cronometro">Cronômetro (só conta)</option>
-          ${[45, 60, 75, 90, 120].map((m) => `<option value="${m}" ${String(cfg.modoTempo) === String(m) ? "selected" : ""}>Regressivo de ${m} min</option>`).join("")}</select></label>
-      </div>
-      <label>Onde as pessoas sentam <select name="posicao">
-        <option value="laterais" ${cfg.posicao !== "pontas" ? "selected" : ""}>Dos lados do celular deitado</option>
-        <option value="pontas" ${cfg.posicao === "pontas" ? "selected" : ""}>Nas duas pontas do celular (frente a frente)</option></select></label>
-      <label class="check"><input type="checkbox" name="sortear" ${cfg.sortear === false ? "" : "checked"}> Sortear quem começa</label>
-      <label class="check"><input type="checkbox" name="cmdVida" ${cfg.cmdVida === false ? "" : "checked"}> Dano de comandante também tira vida</label>
-      <h3>Jogadores</h3>
-      <div id="nomes"></div>
-      <datalist id="dl-jog">${lista.map((j) => `<option value="${esc(j.apelido || j.nome)}">`).join("")}</datalist>
-      <button id="comecar-mesa">Começar</button>
-    </form>`;
-  const form = $("#cfg");
-  const porNome = (n) => lista.find((j) => (j.apelido || j.nome).toLowerCase() === (n || "").toLowerCase());
-  const linhas = () => {
-    const n = +form.n.value;
-    const ant = $$("#nomes .linha-j").map((l) => ({ nome: $("[name^=j]", l).value, arte: $("[name^=a]", l).value, cor: $("[name^=c]", l).value,
-      arteEscolhida: $("[name^=x]", l).value ? JSON.parse($("[name^=x]", l).value) : null }));
-    const ult = cfg.jogadores || [];
-    $("#nomes").innerHTML = Array.from({ length: n }, (_, i) => {
-      const v = ant[i] || ult[i] || {};
-      return `<div class="linha-j">
-        <input type="color" name="c${i}" value="${esc(v.cor || CORES[i % CORES.length])}" title="Cor">
-        <input name="j${i}" list="dl-jog" value="${esc(v.nome || "")}" placeholder="Jogador ${i + 1}">
-        <div class="campo-arte"><input name="a${i}" value="${esc(v.arte || "")}" placeholder="Carta para o fundo (opcional)">
-          <input type="hidden" name="x${i}" value="${esc(v.arteEscolhida ? JSON.stringify(v.arteEscolhida) : "")}">
-          <button type="button" class="sec mini" data-escolher="${i}" title="Escolher edição e arte">Arte</button></div></div>`;
-    }).join("");
-    $$("#nomes [name^=a]").forEach((inp) => {
-      ligarSugestoes(inp);
-      // Digitou outro nome: a arte escolhida antes deixa de valer.
-      inp.addEventListener("input", () => { form["x" + inp.name.slice(1)].value = ""; });
-    });
-    $$("#nomes [data-escolher]").forEach((b) => b.addEventListener("click", async () => {
-      const i = b.dataset.escolher;
-      const atualX = form["x" + i].value;
-      const a = await escolherArte({ titulo: "Arte do jogador " + (+i + 1), atual: atualX ? JSON.parse(atualX) : form["a" + i].value.trim() });
-      if (!a) return;
-      form["a" + i].value = a.carta;
-      form["x" + i].value = JSON.stringify(a);
-    }));
-    // Ao escolher um jogador cadastrado, sugere o comandante salvo como arte.
-    $$("#nomes [name^=j]").forEach((inp) => inp.addEventListener("change", () => {
-      const j = porNome(inp.value);
-      const arte = inp.parentElement.querySelector("[name^=a]");
-      const d = (j?.decks || []).find((x) => x.formato === form.formato.value && x.comandante) || (j?.decks || []).find((x) => x.comandante);
-      if (d && !arte.value) arte.value = d.comandante.split(/\s*\/\/?\s*/)[0];
-    }));
+  let cfg = {}; try { cfg = JSON.parse(localStorage.getItem(CHAVE_CFG) || "{}"); } catch {}
+  const vida = +cfg.vida || 40;
+  const ant = (cfg.jogadores || []).filter((j) => j && typeof j === "object" && "cor" in j);
+  const n = Math.min(6, Math.max(2, ant.length || 4));
+  const inicial = Math.floor(Math.random() * n);
+  const st = {
+    formato: cfg.formato && FORMATOS[cfg.formato] ? cfg.formato : Object.keys(FORMATOS)[0], vidaInicial: vida,
+    cmdVida: cfg.cmdVida !== false, posicao: cfg.posicao === "pontas" ? "pontas" : "laterais",
+    modoTempo: !cfg.modoTempo || cfg.modoTempo === "cronometro" ? "cronometro" : "regressivo", limiteMin: +cfg.modoTempo || 0,
+    inicio: Date.now(), pausadoEm: null, pausaTotal: 0, turno: 1, vez: inicial, inicial, turnoInicio: Date.now(),
+    mostrarInicial: true, monarca: null, iniciativa: null, diaNoite: null, log: [], desfazer: [],
+    jogadores: Array.from({ length: n }, (_, i) => novoJogador(i, vida, ant[i]))
   };
-  linhas();
-  form.n.addEventListener("change", linhas);
-  form.formato.addEventListener("change", () => { form.vida.value = FORMATOS[form.formato.value].tipo === "multi" ? 40 : 20; });
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    $("#comecar-mesa").disabled = true;
-    $("#comecar-mesa").textContent = "Preparando a mesa…";
-    const n = +form.n.value;
-    const base = Array.from({ length: n }, (_, i) => ({
-      nome: form["j" + i].value.trim(), arte: form["a" + i].value.trim(), cor: form["c" + i].value,
-      arteEscolhida: form["x" + i].value ? JSON.parse(form["x" + i].value) : null
-    }));
-    localStorage.setItem(CHAVE_CFG, JSON.stringify({ formato: form.formato.value, n, vida: +form.vida.value,
-      modoTempo: form.modoTempo.value, sortear: form.sortear.checked, cmdVida: form.cmdVida.checked, posicao: form.posicao.value, jogadores: base }));
-    const artes = await Promise.all(base.map((b) => (b.arteEscolhida?.arte ? b.arteEscolhida.arte : arteDaCarta(b.arte))));
-    const vida = +form.vida.value;
-    const inicial = form.sortear.checked ? Math.floor(Math.random() * n) : 0;
-    const st = {
-      formato: form.formato.value, vidaInicial: vida, cmdVida: form.cmdVida.checked, posicao: form.posicao.value,
-      modoTempo: form.modoTempo.value === "cronometro" ? "cronometro" : "regressivo", limiteMin: +form.modoTempo.value || 0,
-      inicio: Date.now(), pausadoEm: null, pausaTotal: 0, turno: 1, vez: inicial, inicial, turnoInicio: Date.now(),
-      mostrarInicial: form.sortear.checked, monarca: null, iniciativa: null, diaNoite: null, log: [], desfazer: [],
-      jogadores: base.map((b, i) => ({
-        nome: b.nome || `Jogador ${i + 1}`, jogadorId: porNome(b.nome)?.id || null, cor: b.cor, arte: artes[i], carta: artes[i] ? b.arte : "", arteInfo: artes[i] ? b.arteEscolhida : null,
-        vida, cont: {}, bencao: false, cmd: {}, parceiro: false, eliminado: false, eliminadoNoTurno: null
-      }))
-    };
-    localStorage.setItem(CHAVE, JSON.stringify(st));
-    jogo(main, ctx, st);
-  });
+  localStorage.setItem(CHAVE, JSON.stringify(st));
+  jogo(main, ctx, st);
 }
 
 // ---------------- Partida ----------------
 function jogo(main, ctx, st) {
-  const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(st));
+  const salvar = () => { localStorage.setItem(CHAVE, JSON.stringify(st)); lembrarCfg(st); };
   const n = st.jogadores.length;
   document.body.classList.add("em-jogo");
   navigator.wakeLock?.request("screen").then((w) => { wake = w; }).catch(() => {});
@@ -224,7 +159,7 @@ function jogo(main, ctx, st) {
   const lay = (lateral ? LUGARES : PONTAS)[n];
   // Itens do menu em volta do relógio, em sentido horário a partir do topo.
   const RADIAL = [["opcoes", "menu", "Opções"], ["desfazer", "desfazer", "Desfazer"], ["pausar", "pausa", "Pausar"],
-    ["dados", "dado", "Dados e moeda"], ["sortear", "alvo", "Sortear jogador"], ["historico", "hist", "Histórico"]];
+    ["jogadores", "gente", "Jogadores"], ["dados", "dado", "Dados e moeda"], ["sortear", "alvo", "Sortear jogador"], ["historico", "hist", "Histórico"]];
   main.innerHTML = `<div class="mesa-jogo n${n} ${lateral ? "laterais" : "pontas"}" style="grid-template-rows:${lay.linhas};grid-template-columns:repeat(${lay.cols},1fr)">
     ${st.jogadores.map((_, i) => { const [r, c, span, giro] = lay.l[i]; return `<div class="painel" data-i="${i}" style="grid-area:${r} / ${c} / ${r + 1} / ${c + span}">
       <div class="rot g${giro < 0 ? "m" + -giro : giro}">
@@ -729,7 +664,15 @@ function jogo(main, ctx, st) {
         <button data-a="dia">${st.diaNoite === "dia" ? "☀️ Dia → Noite" : st.diaNoite === "noite" ? "🌙 Noite → Dia" : "☀️ Começar Dia/Noite"}</button>
         <button data-a="reiniciar">⟲ Nova partida (mesmos jogadores)</button>
         <button data-a="encerrar" class="perigo-btn">🏁 Encerrar e registrar</button>
-        <button data-a="sair" class="sec">⚙️ Voltar à configuração</button>
+        <button data-a="jogadores">👥 Jogadores</button>
+      </div>
+      <div class="ajustes-mesa">
+        <label>Formato <select data-aj="formato">${Object.entries(FORMATOS).map(([k, f]) => `<option value="${k}" ${st.formato === k ? "selected" : ""}>${esc(f.nome)}</option>`).join("")}</select></label>
+        <label>Vida inicial <select data-aj="vida">${[20, 25, 30, 40].map((v) => `<option ${v === st.vidaInicial ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+        <label>Tempo <select data-aj="tempo"><option value="cronometro">Cronômetro</option>
+          ${[45, 60, 75, 90, 120].map((m) => `<option value="${m}" ${st.modoTempo === "regressivo" && st.limiteMin === m ? "selected" : ""}>${m} min</option>`).join("")}</select></label>
+        <label>Onde sentam <select data-aj="posicao"><option value="laterais">Dos lados</option>
+          <option value="pontas" ${st.posicao === "pontas" ? "selected" : ""}>Frente a frente</option></select></label>
       </div>
       <label class="check"><input type="checkbox" data-cmdvida ${st.cmdVida ? "checked" : ""}> Dano de comandante também tira vida</label>`;
     if (aba === "dados") corpo = `
@@ -750,6 +693,19 @@ function jogo(main, ctx, st) {
     f.onclick = (e) => { if (e.target === f) f.hidden = true; };
     $$("[data-aba-f]", f).forEach((b) => b.addEventListener("click", () => abrirMenu(b.dataset.abaF)));
     $("[data-cmdvida]", f)?.addEventListener("change", (e) => { st.cmdVida = e.target.checked; salvar(); });
+    $$("[data-aj]", f).forEach((el) => el.addEventListener("change", () => {
+      const v = el.value, k = el.dataset.aj;
+      if (k === "formato") st.formato = v;
+      if (k === "vida") {
+        const nova = +v, intocada = st.jogadores.every((j) => j.vida === st.vidaInicial) && !st.log.length;
+        st.vidaInicial = nova;
+        if (intocada) st.jogadores.forEach((j) => { j.vida = nova; });
+      }
+      if (k === "tempo") { st.modoTempo = v === "cronometro" ? "cronometro" : "regressivo"; st.limiteMin = +v || 0; }
+      salvar();
+      if (k === "posicao") { st.posicao = v; salvar(); f.hidden = true; return jogo(main, ctx, st); }
+      pintar(); tick();
+    }));
     $$("[data-dado]", f).forEach((b) => b.addEventListener("click", () => { f.hidden = true; const d = +b.dataset.dado; mostrarSorteio(`d${d}<b>${rolar(d)}</b>`); }));
     $$("[data-a]", f).forEach((b) => b.addEventListener("click", async () => {
       const a = b.dataset.a;
@@ -772,11 +728,78 @@ function jogo(main, ctx, st) {
           mostrarInicial: true, monarca: null, iniciativa: null, diaNoite: null, log: [], desfazer: [] });
         salvar(); pintar(); tick(); mostrarSorteio(`🎲<b>${esc(st.jogadores[k].nome)}</b> começa`, k);
       }
-      if (a === "sair") {
-        if (!confirm("Sair desta partida sem registrar?")) return;
-        localStorage.removeItem(CHAVE); pararMesa(); telaMesa(main, ctx);
-      }
+      if (a === "jogadores") abrirJogadores();
       if (a === "encerrar") encerrar();
+    }));
+  }
+  // ---- Jogadores: entram e saem direto na mesa ----
+  const porNome = (nm) => (ctx.listaJogadores || []).find((x) => (x.apelido || x.nome || "").toLowerCase() === (nm || "").toLowerCase());
+  function refazer() { st.desfazer = []; salvar(); jogo(main, ctx, st); }
+  function adicionarJogador() {
+    if (st.jogadores.length >= 6) return;
+    const i = st.jogadores.length;
+    const usadas = st.jogadores.map((j) => j.cor);
+    const j = novoJogador(i, st.vidaInicial, { cor: CORES.find((c) => !usadas.includes(c)) });
+    st.jogadores.push(j);
+    registrar(`${j.nome} entrou na mesa`);
+  }
+  function removerJogador(r) {
+    if (st.jogadores.length <= 2) return;
+    const [saiu] = st.jogadores.splice(r, 1);
+    const ajusta = (k) => (k == null ? k : k === r ? null : k > r ? k - 1 : k);
+    st.jogadores.forEach((j) => {
+      const cmd = {};
+      Object.entries(j.cmd).forEach(([k, v]) => { const idx = parseInt(k), b = k.endsWith("b") ? "b" : ""; const nk = ajusta(idx); if (nk != null) cmd[nk + b] = v; });
+      j.cmd = cmd;
+    });
+    st.monarca = ajusta(st.monarca); st.iniciativa = ajusta(st.iniciativa);
+    const m = st.jogadores.length;
+    st.vez = st.vez === r ? r % m : ajusta(st.vez); st.inicial = st.inicial === r ? r % m : ajusta(st.inicial);
+    st.jogadores.forEach((j, k) => { if (/^Jogador \d+$/.test(j.nome)) j.nome = `Jogador ${k + 1}`; });
+    registrar(`${saiu.nome} saiu da mesa`);
+  }
+  function abrirJogadores() {
+    const f = $("#folha");
+    const m = st.jogadores.length;
+    f.innerHTML = `<div class="folha-caixa folha-jog">
+      <div class="topo-sobre"><b>Jogadores</b><button data-fechar aria-label="Fechar">✕</button></div>
+      <div class="passo-jog">
+        <button data-qt="-1" aria-label="Remover o último jogador" ${m <= 2 ? "disabled" : ""}>−</button>
+        <b aria-live="polite">${m}</b>
+        <button data-qt="1" aria-label="Adicionar jogador" ${m >= 6 ? "disabled" : ""}>+</button>
+      </div>
+      <datalist id="dl-jog">${(ctx.listaJogadores || []).map((x) => `<option value="${esc(x.apelido || x.nome)}">`).join("")}</datalist>
+      <ul class="lista-mesa">${st.jogadores.map((j, k) => `<li>
+        <span class="bolinha" style="${j.arte ? `background-image:url('${esc(j.arte)}')` : `background:${esc(j.cor)}`}"></span>
+        <input data-nome="${k}" list="dl-jog" value="${esc(j.nome)}" aria-label="Nome do jogador ${k + 1}" enterkeyhint="done">
+        <button class="sec" data-tirar="${k}" aria-label="Remover ${esc(j.nome)}" ${m <= 2 ? "disabled" : ""}>✕</button></li>`).join("")}</ul>
+      <p class="suave">Quem entra começa com ${st.vidaInicial} de vida. O desfazer recomeça quando a mesa muda.</p></div>`;
+    f.hidden = false;
+    const fechar = () => { f.hidden = true; };
+    $("[data-fechar]", f).addEventListener("click", fechar);
+    f.onclick = (e) => { if (e.target === f) fechar(); };
+    $$("[data-qt]", f).forEach((b) => b.addEventListener("click", () => {
+      if (+b.dataset.qt > 0) adicionarJogador(); else removerJogador(st.jogadores.length - 1);
+      refazer(); abrirJogadores();
+    }));
+    $$("[data-tirar]", f).forEach((b) => b.addEventListener("click", () => {
+      const k = +b.dataset.tirar;
+      if (!confirm(`Tirar ${st.jogadores[k].nome} da mesa?`)) return;
+      removerJogador(k); refazer(); abrirJogadores();
+    }));
+    $$("[data-nome]", f).forEach((inp) => inp.addEventListener("change", async () => {
+      const k = +inp.dataset.nome, j = st.jogadores[k];
+      const nm = inp.value.trim() || `Jogador ${k + 1}`;
+      const cad = porNome(nm);
+      j.nome = nm; j.jogadorId = cad?.id || null;
+      salvar(); pintar();
+      // Jogador cadastrado sem arte: usa o comandante salvo.
+      const d = (cad?.decks || []).find((x) => x.formato === st.formato && x.comandante) || (cad?.decks || []).find((x) => x.comandante);
+      if (d && !j.arte) {
+        const carta = d.comandante.split(/\s*\/\/?\s*/)[0];
+        const url = await arteDaCarta(carta);
+        if (url) { j.arte = url; j.carta = carta; j.arteInfo = null; salvar(); pintar(); }
+      }
     }));
   }
   $$(".r-item").forEach((b) => b.addEventListener("click", (e) => {
@@ -787,6 +810,7 @@ function jogo(main, ctx, st) {
     if (r === "opcoes") abrirMenu("jogo");
     if (r === "historico") abrirMenu("historico");
     if (r === "dados") abrirMenu("dados");
+    if (r === "jogadores") abrirJogadores();
     if (r === "pausar") alternarPausa();
     if (r === "sortear") { const k = Math.floor(Math.random() * n); mostrarSorteio(`Sorteado<b>${esc(st.jogadores[k].nome)}</b>`, k); }
   }));
