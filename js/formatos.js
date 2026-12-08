@@ -51,6 +51,28 @@ export const FORMATOS = {
       { nome: "Site oficial e banlist", url: "https://premodernmagic.com/" }
     ]
   },
+  "modern": {
+    nome: "Modern",
+    tipo: "1v1",
+    cor: "#004853", sigla: "MODERN", fundo: "Tarmogoyf", foto: "Snapcaster Mage",
+    resumo: "Cartas da Eighth Edition (2003) em diante. Partidas 1x1 melhor de 3.",
+    regras: [
+      "Coleções da Eighth Edition e Mirrodin em diante.",
+      "Deck de 60 cartas no mínimo, sideboard de até 15.",
+      "Banlist oficial da Wizards."
+    ],
+    links: [
+      { nome: "Banlist oficial", url: "https://magic.wizards.com/pt-br/banned-restricted-list" }
+    ]
+  },
+  "prefre": {
+    nome: "Prefre",
+    tipo: "1v1",
+    cor: "#423431", sigla: "PREFRE", fundo: "Shivan Dragon", foto: "Swords to Plowshares",
+    resumo: "Variante do Premodern jogada pela turma. Regras a confirmar.",
+    regras: ["Regras a definir com a turma."],
+    links: []
+  },
   "pauper": {
     nome: "Pauper",
     tipo: "1v1",
@@ -66,6 +88,14 @@ export const FORMATOS = {
     ]
   }
 };
+
+// Cards do Início: cada grupo é um cartão; os formatos dentro dele viram linhas.
+export const GRUPOS = [
+  { id: "commander", nome: "Commander", cor: "#FB6900", fundo: "The Ur-Dragon", foto: "Sol Ring", formatos: ["precon", "commander-500"] },
+  { id: "premodern", nome: "Premodern", cor: "#9A8C29", fundo: "Serra Angel", foto: "Dark Ritual", formatos: ["premodern", "prefre"] },
+  { id: "modern", nome: "Modern", cor: "#004853", fundo: "Tarmogoyf", foto: "Snapcaster Mage", formatos: ["modern"] },
+  { id: "pauper", nome: "Pauper", cor: "#00B9BD", fundo: "Lightning Bolt", foto: "Counterspell", formatos: ["pauper"] }
+];
 
 export const PONTOS = { vitoria: 4, empate: 2, derrota: 1, morreuNoEmpate: 1, bye: 4 };
 

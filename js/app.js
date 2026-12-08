@@ -1,13 +1,13 @@
 // GATHERING CCÓ: roteador e telas.
-import * as D from "./dados.js?v=202612081731";
-import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081731";
-import * as R from "./regras.js?v=202612081731";
-import * as P from "./pareamento.js?v=202612081731";
-import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081731";
-import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081731";
-import { escolherArte, urlDaArte, legendaDaArte } from "./arte.js?v=202612081731";
-import { telaMesa, pararMesa } from "./mesa.js?v=202612081731";
-import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081731";
+import * as D from "./dados.js?v=202612081746";
+import { FORMATOS, GRUPOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081746";
+import * as R from "./regras.js?v=202612081746";
+import * as P from "./pareamento.js?v=202612081746";
+import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081746";
+import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081746";
+import { escolherArte, urlDaArte, legendaDaArte } from "./arte.js?v=202612081746";
+import { telaMesa, pararMesa } from "./mesa.js?v=202612081746";
+import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081746";
 
 const main = $("#conteudo");
 let jogadores = {}; // id -> jogador
@@ -95,6 +95,7 @@ function marcarAba(h) {
 // Cada formato é um card empilhado (como uma carteira de cartões). Tocar abre um card; os outros viram faixas embaixo.
 // A arte de fundo e a foto vêm do Scryfall; cada pessoa personaliza no próprio aparelho.
 const CHAVE_CARTOES = "gcco:cartoes";
+const CHAVE_ORDEM = "gcco:ordem-cartoes";
 const PALETA = [["#FB6900", "Laranja"], ["#F63700", "Vermelho-laranja"], ["#F70B17", "Vermelho"], ["#9A8C29", "Oliva"], ["#E7CBA4", "Areia"],
   ["#00B9BD", "Ciano"], ["#007E80", "Verde-azulado"], ["#004853", "Petróleo"], ["#423431", "Marrom"], ["#111111", "Preto"]];
 const arteScryfall = (v) => { const u = urlDaArte(v); return u ? `url("${u.replace(/"/g, "%22")}")` : "none"; };
@@ -130,7 +131,7 @@ async function telaInicio() {
   const pers = lerCartoes();
   const hoje = new Date().toISOString().slice(0, 10);
 
-  const cards = Object.entries(FORMATOS).map(([fk, f]) => {
+  const linhas = Object.fromEntries(Object.entries(FORMATOS).map(([fk, f]) => {
     const evs = eventos.filter((e) => e.formato === fk);
     const vivo = evs.find((e) => e.status === "rodadas" || e.status === "top4");
     const prox = evs.filter((e) => e.status === "inscricoes").sort((a, b) => (a.data || "").localeCompare(b.data || ""))
@@ -146,91 +147,139 @@ async function telaInicio() {
       const suicas = (vivo.rodadas || []).filter((r) => (r.tipo || "suico") === "suico").length;
       const ativos = (vivo.inscritos || []).filter((i) => !i.drop).length;
       const total = vivo.numRodadas || P.rodadasRecomendadas(ativos, f.tipo);
-      andamento = vivo.status === "top4" ? "Em andamento · Top 4" : `Em andamento · Rodada ${suicas} de ${total}`;
+      andamento = vivo.status === "top4" ? "Ao vivo, top 4" : `Ao vivo, rodada ${suicas} de ${total}`;
     }
-    const p = pers[fk] || {};
     const alvo = vivo || prox;
-    return {
-      fk, f, vivo, prox, liga, posicao, andamento, cor: p.cor || f.cor, fundo: p.fundo || f.fundo, foto: p.foto || f.foto,
-      selo: vivo ? `<span class="selo vivo">AO VIVO</span>` : prox?.data ? `<span class="selo">${esc(ddmm(prox.data))}</span>` : "",
-      posTxt: posicao ? `${posicao}º` : "–",
-      proxTxt: prox ? `${esc(prox.nome)}${prox.data ? ` · <span class="mono">${ddmm(prox.data)}</span>` : ""}` : "Nenhum marcado",
-      acao: alvo ? [`#/e/${alvo.id}`, vivo ? "Abrir evento" : "Ver evento"] : [`#/f/${fk}`, "Abrir formato"],
-      ranking: liga ? `#/l/${liga.id}` : `#/f/${fk}`
-    };
+    return [fk, { fk, f, vivo, prox, posicao, andamento,
+      sub: vivo ? andamento : prox ? `${esc(prox.nome)}${prox.data ? `, <span class="mono">${ddmm(prox.data)}</span>` : ""}` : "Nenhum evento marcado",
+      href: alvo ? `#/e/${alvo.id}` : `#/f/${fk}` }];
+  }));
+  // Ordem dos cards: escolhida pela pessoa e salva no aparelho.
+  let ordemSalva = []; try { ordemSalva = JSON.parse(localStorage.getItem(CHAVE_ORDEM) || "[]"); } catch {}
+  const grupos = [...GRUPOS].sort((a, b) => {
+    const ia = ordemSalva.indexOf(a.id), ib = ordemSalva.indexOf(b.id);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || GRUPOS.indexOf(a) - GRUPOS.indexOf(b);
+  }).map((g) => {
+    const p = pers[g.id] || {};
+    const subs = g.formatos.filter((k) => FORMATOS[k]).map((k) => linhas[k]);
+    const vivo = subs.find((s) => s.vivo);
+    const prox = subs.filter((s) => s.prox?.data).sort((a, b) => a.prox.data.localeCompare(b.prox.data))[0];
+    return { ...g, fk: g.id, f: { nome: g.nome, cor: g.cor }, cor: p.cor || g.cor, fundo: p.fundo || g.fundo, foto: p.foto || g.foto, subs, vivo,
+      selo: vivo ? `<span class="selo vivo">AO VIVO</span>` : prox ? `<span class="selo">${esc(ddmm(prox.prox.data))}</span>` : "" };
   });
-  // O card da frente é o formato ao vivo; senão, o do evento mais próximo.
-  const frente = cards.find((c) => c.vivo) || [...cards].filter((c) => c.prox?.data).sort((a, b) => a.prox.data.localeCompare(b.prox.data))[0] || cards[0];
-  const cabeca = (c) => `<span class="fc-cab"><span class="foto" data-foto="${c.fk}"></span><b>${esc(c.f.nome)}</b>${c.selo}</span>`;
-  // Carteira: todos os cards ficam no mesmo lugar da tela e só mudam de posição (transform), como no Google Carteira.
-  // Fechado: pilha com o card da frente inteiro embaixo. Aberto: o card tocado sobe e abre; os outros descem e viram uma pilha baixa.
-  const ordem = [...cards.filter((c) => c !== frente), frente];
+  if (cartaoAberto == null || !grupos.some((g) => g.id === cartaoAberto)) cartaoAberto = (grupos.find((g) => g.vivo) || grupos[0]).id;
+
   main.innerHTML = `
     <div class="inicio-fixo">
-      <div class="inicio-cab"><h2 class="tit-tela">Seus formatos</h2><p class="sub-tela">Encontros de Magic em Chapecó</p></div>
-      <div class="carteira3" id="carteira">
-        ${ordem.map((c) => `
-        <article class="wcard" data-fk="${c.fk}" data-arte="${c.fk}">
-          <button class="w-topo" data-abrir="${c.fk}" aria-expanded="false" aria-label="${esc(c.f.nome)}">
-            ${cabeca(c)}
-            <span class="w-resumo">
-              <span><small>Sua posição na liga</small><span class="fc-pos">${c.posTxt}</span>
-                <small>${c.vivo ? "Agora" : "Próximo evento"}</small><span class="fc-prox">${c.vivo ? esc(c.vivo.nome) : c.proxTxt}</span></span>
-              <span class="fc-seta" aria-hidden="true">${seta}</span>
-            </span>
-            <span class="w-evento"><small>${c.vivo ? c.andamento : c.prox ? "Próximo evento" : esc(c.liga?.nome || "")}</small>
-              <b>${c.vivo ? esc(c.vivo.nome) : c.prox ? esc(c.prox.nome) : "Sem evento marcado"}</b></span>
-          </button>
-          <div class="w-corpo">
-            <div class="fc-duas"><div><small>Sua posição na liga</small><b>${c.posTxt}</b></div><div><small>Próximo evento</small><b>${c.proxTxt}</b></div></div>
-            <a class="btn-principal" href="${c.acao[0]}" tabindex="-1">${c.acao[1]} ${seta}</a>
-            <div class="fc-links"><a href="${c.ranking}" tabindex="-1">${icone("trofeu")} Ranking</a><a href="#/f/${c.fk}" tabindex="-1">${icone("livro")} Regras</a>
-              <button data-pers="${c.fk}" tabindex="-1">${icone("ajustes")} Personalizar</button></div>
-          </div>
-        </article>`).join("")}
+      <div class="inicio-cab cab-linha"><div><h2 class="tit-tela">Seus formatos</h2><p class="sub-tela">Arraste o cartão para cima ou para baixo</p></div>
+        <button class="btn-ordem" id="ordenar" aria-label="Mudar a ordem dos cartões">${icone("ajustes")}</button></div>
+      <div class="deck-area">
+        <div class="deck-pontos" role="tablist" aria-label="Formatos">${grupos.map((g, k) => `<button role="tab" data-ir="${k}" aria-label="${esc(g.nome)}" style="--cor:${esc(g.cor)}"><i></i></button>`).join("")}</div>
+        <div class="deck" id="deck" tabindex="0" aria-roledescription="carrossel">
+          ${grupos.map((g, k) => `
+          <article class="dcard" data-k="${k}" data-arte="${g.id}" aria-label="${esc(g.nome)}">
+            <header class="d-arte">
+              <span class="fc-cab"><span class="foto" data-foto="${g.id}"></span><b>${esc(g.nome)}</b>${g.selo}</span>
+              <button class="d-pers" data-pers="${g.id}" aria-label="Personalizar ${esc(g.nome)}">${icone("editar")}</button>
+            </header>
+            <div class="d-linhas">${g.subs.map((s) => `
+              <a class="d-linha ${s.vivo ? "vivo" : ""}" href="${s.href}" style="--cor:${esc(s.f.cor)}">
+                <span class="d-txt"><b>${esc(s.f.nome)}</b><small>${s.sub}</small></span>
+                <span class="d-pos"><b>${s.posicao ? s.posicao + "º" : "–"}</b><small>na liga</small></span>
+                <span class="d-seta">${icone("chevron")}</span></a>`).join("")}
+            </div>
+          </article>`).join("")}
+        </div>
       </div>
     </div>`;
-  cards.forEach((c) => {
-    $$(`[data-arte="${c.fk}"]`).forEach((el) => { el.style.setProperty("--cor", c.cor); el.style.setProperty("--arte", arteScryfall(c.fundo)); });
-    $$(`[data-foto="${c.fk}"]`).forEach((el) => el.style.setProperty("--foto", arteScryfall(c.foto)));
+  grupos.forEach((g) => {
+    $$(`[data-arte="${g.id}"]`).forEach((el) => { el.style.setProperty("--cor", g.cor); el.style.setProperty("--arte", arteScryfall(g.fundo)); el.style.setProperty("--tinta", tintaSobre(g.cor)); });
+    $$(`[data-foto="${g.id}"]`).forEach((el) => el.style.setProperty("--foto", arteScryfall(g.foto)));
   });
-  const caixa = $("#carteira");
-  const els = $$(".wcard", caixa);
-  const PASSO = 76, TOPO_PILHA = 56, PASSO_PILHA = 40, FRENTE = 272;
-  function posicionar() {
-    const alto = caixa.clientHeight;
-    const n = els.length;
-    const aberto = els.find((el) => el.dataset.fk === cartaoAberto);
-    caixa.classList.toggle("tem-aberto", !!aberto);
-    if (!aberto) {
-      // Pilha: cada card mostra a faixa de cima; o último (frente) aparece inteiro.
-      const passo = Math.max(48, Math.min(PASSO, (alto - FRENTE) / Math.max(1, n - 1)));
-      els.forEach((el, k) => {
-        el.style.transform = `translateY(${k * passo}px)`;
-        el.style.zIndex = k + 1;
-        el.classList.toggle("frente", k === n - 1);
-        el.classList.remove("aberto", "no-fundo");
-        $(".w-topo", el).setAttribute("aria-expanded", "false");
-      });
+
+  // ---- Carrossel de profundidade, na vertical ----
+  // O cartão da frente fica inteiro; os seguintes ficam atrás, menores e mais escuros, aparecendo embaixo.
+  // Arrastar para cima leva o da frente embora e traz o próximo; para baixo, o anterior volta de cima.
+  // Sem arrastar o suficiente, o cartão volta para o lugar.
+  const deck = $("#deck"), cartas = $$(".dcard", deck), pontos = $$(".deck-pontos [data-ir]");
+  const N = cartas.length, PEEK = 14, ESCALA = 0.06, VISIVEIS = 3;
+  let atual = Math.max(0, grupos.findIndex((g) => g.id === cartaoAberto));
+  let alto = 400;
+  function pose(el, d, arrastando) {
+    // d = profundidade contínua: 0 frente, 1, 2… atrás; negativo = já passou (foi para cima).
+    let y, s, op, luz;
+    if (d >= 0) {
+      const dd = Math.min(d, VISIVEIS);
+      y = dd * PEEK; s = 1 - dd * ESCALA; luz = 1 - dd * 0.14; op = d > VISIVEIS ? Math.max(0, 1 - (d - VISIVEIS)) : 1;
     } else {
-      const resto = els.filter((el) => el !== aberto);
-      const pilha = TOPO_PILHA + (resto.length - 1) * PASSO_PILHA;
-      const altoAberto = Math.max(320, alto - pilha - 16);
-      aberto.style.setProperty("--alto", altoAberto + "px");
-      aberto.style.transform = "translateY(0)";
-      aberto.style.zIndex = n + 1;
-      aberto.classList.add("aberto"); aberto.classList.remove("frente", "no-fundo");
-      $(".w-topo", aberto).setAttribute("aria-expanded", "true");
-      resto.forEach((el, k) => {
-        el.style.transform = `translateY(${alto - pilha + k * PASSO_PILHA}px)`;
-        el.style.zIndex = k + 1;
-        el.classList.add("no-fundo"); el.classList.remove("aberto", "frente");
-        $(".w-topo", el).setAttribute("aria-expanded", "false");
-      });
+      y = d * (alto + 24); s = 1; luz = 1; op = Math.max(0, 1 + d * 0.8);
     }
-    els.forEach((el) => $$(".w-corpo a, .w-corpo button", el).forEach((x) => x.tabIndex = el.classList.contains("aberto") ? 0 : -1));
+    el.style.transition = arrastando ? "none" : "";
+    el.style.transform = `translate3d(0, ${y}px, 0) scale(${s})`;
+    el.style.opacity = op;
+    el.style.setProperty("--luz", luz);
+    el.style.zIndex = String(100 - Math.round(Math.abs(d) * 10) - (d < 0 ? 50 : 0));
   }
-  // A tela não rola: a carteira ocupa o espaço entre o título e a barra de abas.
+  function posicionar(t = 0, arrastando = false) {
+    alto = deck.clientHeight - VISIVEIS * PEEK;
+    deck.style.setProperty("--alto", alto + "px");
+    cartas.forEach((el, k) => {
+      const d = k - atual - t;
+      pose(el, d, arrastando);
+      const frente = k === atual;
+      el.classList.toggle("frente", frente);
+      el.setAttribute("aria-hidden", String(!frente));
+      $$("a, button", el).forEach((x) => { x.tabIndex = frente ? 0 : -1; });
+    });
+    pontos.forEach((b, k) => b.setAttribute("aria-selected", String(k === atual)));
+  }
+  function ir(k) {
+    atual = Math.max(0, Math.min(N - 1, k));
+    cartaoAberto = grupos[atual].id;
+    posicionar();
+  }
+  // Arrasto: só o cartão da frente responde. Um toque curto continua abrindo a linha tocada.
+  let y0 = null, t0 = 0, dy = 0, arrastou = false;
+  deck.addEventListener("pointerdown", (e) => {
+    if (!e.target.closest(".dcard.frente")) return;
+    y0 = e.clientY; t0 = performance.now(); dy = 0; arrastou = false;
+  });
+  deck.addEventListener("pointermove", (e) => {
+    if (y0 == null) return;
+    dy = e.clientY - y0;
+    if (!arrastou && Math.abs(dy) > 8) { arrastou = true; deck.setPointerCapture?.(e.pointerId); }
+    if (!arrastou) return;
+    let t = -dy / alto;
+    // Nas pontas o cartão resiste (elástico).
+    if ((atual === N - 1 && t > 0) || (atual === 0 && t < 0)) t *= 0.25;
+    posicionar(Math.max(-1, Math.min(1, t)), true);
+  });
+  const soltar = () => {
+    if (y0 == null) return;
+    const vel = dy / Math.max(1, performance.now() - t0); // px por ms
+    y0 = null;
+    if (!arrastou) return;
+    const passou = Math.abs(dy) > alto * 0.22 || (Math.abs(vel) > 0.5 && Math.abs(dy) > 40);
+    ir(passou ? atual + (dy < 0 ? 1 : -1) : atual);
+  };
+  deck.addEventListener("pointerup", soltar);
+  deck.addEventListener("pointercancel", soltar);
+  // Depois de um arrasto, o clique que o navegador dispara não abre a linha.
+  deck.addEventListener("click", (e) => { if (arrastou) { e.preventDefault(); e.stopPropagation(); arrastou = false; } }, true);
+  let rodaTrava = 0;
+  deck.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const agora = Date.now();
+    if (agora - rodaTrava < 450 || Math.abs(e.deltaY) < 12) return;
+    rodaTrava = agora; ir(atual + (e.deltaY > 0 ? 1 : -1));
+  }, { passive: false });
+  deck.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "PageDown") { e.preventDefault(); ir(atual + 1); }
+    if (e.key === "ArrowUp" || e.key === "PageUp") { e.preventDefault(); ir(atual - 1); }
+  });
+  pontos.forEach((b) => b.addEventListener("click", () => ir(+b.dataset.ir)));
+
+  // A tela não rola: o carrossel ocupa o espaço entre o título e a barra de abas.
   const fixo = $(".inicio-fixo");
   const ajustarAltura = () => {
     if (!fixo.isConnected) return window.removeEventListener("resize", ajustarAltura);
@@ -241,13 +290,43 @@ async function telaInicio() {
   ajustarAltura();
   window.addEventListener("resize", ajustarAltura);
   posicionar();
-  requestAnimationFrame(() => caixa.classList.add("animar"));
-  new ResizeObserver(posicionar).observe(caixa);
-  $$("[data-abrir]", caixa).forEach((b) => b.addEventListener("click", () => {
-    cartaoAberto = cartaoAberto === b.dataset.abrir ? null : b.dataset.abrir;
-    posicionar();
-  }));
-  $$("[data-pers]", caixa).forEach((b) => b.addEventListener("click", () => personalizarCartao(cards.find((c) => c.fk === b.dataset.pers))));
+  requestAnimationFrame(() => deck.classList.add("animar"));
+  new ResizeObserver(() => posicionar()).observe(deck);
+  $$("[data-pers]", deck).forEach((b) => b.addEventListener("click", () => personalizarCartao(grupos.find((g) => g.id === b.dataset.pers))));
+  $("#ordenar").addEventListener("click", () => ordenarCartoes(grupos));
+}
+
+// Ordem dos cartões do Início: lista com subir e descer, salva no aparelho.
+function ordenarCartoes(grupos) {
+  let ordem = grupos.map((g) => g.id);
+  const fundo = document.createElement("div");
+  fundo.className = "folha folha-alta";
+  document.body.append(fundo);
+  const fechar = () => { fundo.remove(); };
+  const pintar = () => {
+    fundo.innerHTML = `<div class="folha-caixa fl" role="dialog" aria-label="Ordem dos cartões">
+      <div class="fl-alca" aria-hidden="true"></div>
+      <header class="fl-cab"><div><h3>Ordem dos cartões</h3><p>O primeiro aparece na frente</p></div>
+        <button class="fl-x" data-fechar aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+      <div class="fl-corpo"><ol class="fl-grupo fl-ordem">${ordem.map((id, k) => { const g = grupos.find((x) => x.id === id); return `<li>
+        <span class="fl-num">${k + 1}</span><span class="fl-cor" style="background:${esc(g.cor)}"></span><b>${esc(g.nome)}</b>
+        <button class="fl-ic-btn" data-mover="${k}" data-d="-1" aria-label="Subir ${esc(g.nome)}" ${k === 0 ? "disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
+        <button class="fl-ic-btn" data-mover="${k}" data-d="1" aria-label="Descer ${esc(g.nome)}" ${k === ordem.length - 1 ? "disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></li>`; }).join("")}</ol></div>
+      <footer class="fl-pe"><button class="fl-prim" data-salvar>Salvar ordem</button></footer></div>`;
+    $("[data-fechar]", fundo).addEventListener("click", fechar);
+    $$("[data-mover]", fundo).forEach((b) => b.addEventListener("click", () => {
+      const k = +b.dataset.mover, j = k + +b.dataset.d;
+      [ordem[k], ordem[j]] = [ordem[j], ordem[k]];
+      pintar();
+    }));
+    $("[data-salvar]", fundo).addEventListener("click", () => {
+      localStorage.setItem(CHAVE_ORDEM, JSON.stringify(ordem));
+      cartaoAberto = ordem[0];
+      fechar(); rotear();
+    });
+  };
+  fundo.onclick = (e) => { if (e.target === fundo) fechar(); };
+  pintar();
 }
 
 async function personalizarCartao(c) {
