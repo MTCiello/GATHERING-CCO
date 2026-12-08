@@ -1,5 +1,5 @@
 // Lógica pura: pontuação, classificação, rivais e rankings. Sem DOM e sem Firebase.
-import { PONTOS } from "./formatos.js?v=202612081816";
+import { PONTOS } from "./formatos.js?v=202612081820";
 
 // Pontos de cada jogador numa mesa. Retorna { jogadorId: { pontos, r } } com r em V, E, D, B.
 export function pontosDaMesa(mesa, tipo) {

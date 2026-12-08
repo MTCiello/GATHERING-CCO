@@ -2,9 +2,9 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081816";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081816";
-import { FORMATOS } from "./formatos.js?v=202612081816";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081820";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081820";
+import { FORMATOS } from "./formatos.js?v=202612081820";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -569,12 +569,20 @@ function jogo(main, ctx, st) {
   // ---- Sorteios ----
   function mostrarSorteio(texto, destaque = null) {
     const s = $("#sorteio");
-    s.innerHTML = `<div>${texto}</div>`;
-    s.hidden = false;
-    $$(".painel").forEach((p) => p.classList.toggle("sorteado", destaque != null && +p.dataset.i === destaque));
+    const limpar = () => { s.hidden = true; $$(".painel").forEach((p) => p.classList.remove("sorteado")); $$(".selo-sorteio").forEach((x) => x.remove()); };
+    limpar();
+    if (destaque != null) {
+      const rot = $(`.painel[data-i="${destaque}"] .rot`);
+      $(`.painel[data-i="${destaque}"]`).classList.add("sorteado");
+      rot.insertAdjacentHTML("beforeend", `<div class="selo-sorteio"><div>${texto}</div></div>`);
+      $(".selo-sorteio", rot).onclick = limpar;
+    } else {
+      s.innerHTML = `<div>${texto}</div>`;
+      s.hidden = false;
+      s.onclick = limpar;
+    }
     clearTimeout(s._t);
-    s._t = setTimeout(() => { s.hidden = true; $$(".painel").forEach((p) => p.classList.remove("sorteado")); }, 2600);
-    s.onclick = () => { s.hidden = true; };
+    s._t = setTimeout(limpar, 2800);
   }
   const rolar = (lados) => 1 + Math.floor(Math.random() * lados);
 
@@ -618,7 +626,7 @@ function jogo(main, ctx, st) {
       pe = `<button class="fl-prim" data-a="encerrar">Encerrar e registrar</button>`;
     }
     if (aba === "dados") corpo = `
-      <div class="fl-dados">${[4, 6, 8, 10, 12, 20].map((d) => `<button data-dado="${d}"><b>${d}</b><span>d${d}</span></button>`).join("")}</div>
+      <div class="fl-dados fl-encher">${[4, 6, 8, 10, 12, 20].map((d) => `<button data-dado="${d}"><b>${d}</b><span>d${d}</span></button>`).join("")}</div>
       <div class="fl-grupo">
         ${linha("moeda", "moeda", "Cara ou coroa")}
         ${linha("jogador", "alvo", "Sortear jogador")}
@@ -626,7 +634,7 @@ function jogo(main, ctx, st) {
       </div>`;
     if (aba === "historico") corpo = st.log.length
       ? `<ol class="fl-grupo fl-hist">${[...st.log].reverse().slice(0, 120).map((l) => `<li><span class="fl-t">T${l.turno}</span><span>${esc(l.txt)}</span></li>`).join("")}</ol>`
-      : `<p class="fl-vazio">Nada aconteceu ainda.</p>`;
+      : `<div class="fl-vazio-g"><span class="fl-vazio-ic">${svg("hist")}</span><b>Nada aconteceu ainda</b><span>Mudanças de vida, dano e marcadores aparecem aqui.</span></div>`;
     const f = folha("Mesa", `${esc(FORMATOS[st.formato]?.nome || "")} · turno ${st.turno}`.replace(" · ", ", "), corpo, pe, abasHtml);
     $$("[data-aba-f]", f).forEach((b) => b.addEventListener("click", () => abrirMenu(b.dataset.abaF)));
     $("[data-cmdvida]", f)?.addEventListener("change", (e) => { st.cmdVida = e.target.checked; salvar(); });
@@ -700,7 +708,7 @@ function jogo(main, ctx, st) {
       <ul class="fl-grupo fl-jog">${st.jogadores.map((j, k) => `<li>
         <span class="fl-av" style="${j.arte ? `background-image:url('${esc(j.arte)}')` : `background:${esc(j.cor)}`}"></span>
         <input data-nome="${k}" list="dl-jog" value="${esc(j.nome)}" aria-label="Nome do jogador ${k + 1}" enterkeyhint="done" autocomplete="off">
-        <button class="fl-ic-btn" data-tirar="${k}" aria-label="Tirar ${esc(j.nome)}" ${m <= 2 ? "disabled" : ""}>${svg("tirar")}</button></li>`).join("")}
+        <button class="fl-tirar" data-tirar="${k}" aria-label="Tirar ${esc(j.nome)}" ${m <= 2 ? "disabled" : ""}>${svg("tirar")}<span>Tirar</span></button></li>`).join("")}
         <li class="fl-add"><button data-qt="1" ${m >= 6 ? "disabled" : ""}><span class="fl-av mais">${svg("mais")}</span><span>${m >= 6 ? "Mesa cheia" : "Adicionar jogador"}</span></button></li></ul>
       <p class="fl-nota">Quem entra começa com ${st.vidaInicial} de vida. Mudar a mesa zera o desfazer.</p>`;
     const f = folha("Jogadores", `${m} de 6 lugares`, corpo, `<button class="fl-prim" data-fechar>Pronto</button>`);
@@ -711,7 +719,7 @@ function jogo(main, ctx, st) {
     }));
     $$("[data-tirar]", f).forEach((b) => b.addEventListener("click", () => {
       const k = +b.dataset.tirar;
-      if (!confirm(`Tirar ${st.jogadores[k].nome} da mesa?`)) return;
+      if (!b.classList.contains("confirma")) { $$(".fl-tirar.confirma", f).forEach((x) => x.classList.remove("confirma")); b.classList.add("confirma"); return; }
       removerJogador(k); refazer(); abrirJogadores();
     }));
     $$("[data-nome]", f).forEach((inp) => inp.addEventListener("change", async () => {
