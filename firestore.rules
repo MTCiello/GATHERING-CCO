@@ -1,23 +1,31 @@
 rules_version = '2';
-// Todo mundo lê; só admins escrevem.
+// Todo mundo lê; admins escrevem tudo.
+// Jogadores logados com Google podem criar e editar o próprio perfil (nome, foto, listas),
+// pedir inscrição ou vínculo, e registrar partidas casuais.
 // Um usuário é admin se existir o documento /admins/{uid} (crie pelo Console do Firebase).
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function logado() { return request.auth != null; }
     function isAdmin() {
-      return request.auth != null
-        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return logado() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
+    function pequeno() { return request.resource.size() < 900 * 1024; }
 
-    // Cada um só consegue ver se é admin; ninguém altera pelo site.
     match /admins/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
+      allow read: if logado() && request.auth.uid == uid;
       allow write: if false;
     }
 
     match /jogadores/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create: if isAdmin()
+        || (logado() && request.resource.data.uid == request.auth.uid && pequeno());
+      // O dono edita o próprio perfil, mas não troca a conta vinculada.
+      allow update: if isAdmin()
+        || (logado() && resource.data.uid == request.auth.uid
+            && request.resource.data.uid == request.auth.uid && pequeno());
+      allow delete: if isAdmin();
     }
 
     match /ligas/{id} {
@@ -25,10 +33,26 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Um documento por evento, com inscritos, rodadas, mesas e resultados dentro.
+    // Um documento por evento, com inscritos, rodadas, mesas, resultados e penalidades.
     match /eventos/{id} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // Pedidos de inscrição e de vínculo de conta; o admin aprova.
+    match /pedidos/{id} {
+      allow read: if isAdmin() || (logado() && resource.data.uid == request.auth.uid);
+      allow create: if logado() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.tipo in ['inscricao', 'vinculo'] && pequeno();
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (logado() && resource.data.uid == request.auth.uid);
+    }
+
+    // Partidas casuais: não contam para o competitivo.
+    match /casuais/{id} {
+      allow read: if true;
+      allow create: if logado() && request.resource.data.criadoPor == request.auth.uid && pequeno();
+      allow update, delete: if isAdmin() || (logado() && resource.data.criadoPor == request.auth.uid);
     }
 
     match /{document=**} {

@@ -4,9 +4,13 @@ import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js";
 import * as R from "./regras.js";
 import * as P from "./pareamento.js";
 import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js";
+import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js";
+import { telaMesa, pararMesa } from "./mesa.js";
+import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js";
 
 const main = $("#conteudo");
 let jogadores = {}; // id -> jogador
+let cronometro = null;
 
 async function carregarJogadores() {
   const l = await D.listar("jogadores");
@@ -25,10 +29,20 @@ const rotas = [
   [/^#\/l\/([\w-]+)$/, telaLiga],
   [/^#\/jogadores$/, telaJogadores],
   [/^#\/j\/([\w-]+)$/, telaJogador],
-  [/^#\/regras$/, telaRegras]
+  [/^#\/regras$/, telaRegras],
+  [/^#\/eu$/, () => telaEu(main, ctxPerfil)],
+  [/^#\/mesa$/, async () => { const l = await carregarJogadores(); return telaMesa(main, ctxMesa(l)); }]
 ];
+const ctxPerfil = { carregarJogadores, recarregar: () => rotear(), nome: (id) => nome(id) };
+const ctxMesa = (l) => ({
+  listaJogadores: l,
+  podeSalvarCasual: () => !!D.usuarioAtual(),
+  salvarCasual: (dados) => D.criar("casuais", { ...dados, criadoPor: D.usuarioAtual().uid })
+});
 async function rotear() {
   const h = location.hash || "#/";
+  clearInterval(cronometro); cronometro = null;
+  if (h !== "#/mesa") pararMesa();
   for (const [re, fn] of rotas) {
     const m = h.match(re);
     if (m) {
@@ -81,6 +95,7 @@ async function telaFormato(fk) {
   const evOrd = R.ordenarEventos(eventos).reverse();
   const listaRivais = Object.entries(riv.rivais).flatMap(([a, s]) => [...s].map((b) => [a, b]));
   const bans = f.banPorDesempenho ? R.preconsBanidos(eventos, f.banPorDesempenho) : null;
+  const decks = R.decksDoFormato(eventos, f.tipo).slice(0, 15);
 
   main.innerHTML = `
     <nav class="migalha"><a href="#/">Início</a> › ${esc(f.nome)}</nav>
@@ -104,7 +119,10 @@ async function telaFormato(fk) {
       <p class="suave">Banido com ${f.banPorDesempenho.jogosMin}+ jogos e ${pct(f.banPorDesempenho.winrateMin)}+ de vitórias.</p>
       ${bans.length ? `<table><thead><tr><th>Deck</th><th>Jogos</th><th>Vitórias</th><th>%</th><th></th></tr></thead><tbody>
         ${bans.map((b) => `<tr class="${b.banido ? "banido" : ""}"><td>${esc(b.deck)}</td><td>${b.jogos}</td><td>${b.vitorias}</td><td>${pct(b.winrate)}</td><td>${b.banido ? "BANIDO" : ""}</td></tr>`).join("")}</tbody></table>`
-        : `<p class="suave">Sem partidas registradas.</p>`}</section>` : ""}`;
+        : `<p class="suave">Sem partidas registradas.</p>`}</section>` : ""}
+    ${decks.length ? `<section><h3>${f.tipo === "multi" ? "Comandantes" : "Decks"} mais jogados</h3>
+      <table><thead><tr><th>${f.tipo === "multi" ? "Comandante" : "Deck"}</th><th>Jogadores</th><th>Mesas</th><th>Vitórias</th><th>%</th><th>Títulos</th></tr></thead><tbody>
+      ${decks.map((d) => `<tr><td>${esc(d.deck)}</td><td>${d.jogadores}</td><td>${d.jogos}</td><td>${d.V}</td><td>${pct(d.winrate)}</td><td>${d.titulos || ""}</td></tr>`).join("")}</tbody></table></section>` : ""}`;
 
   $("#nova-liga")?.addEventListener("click", async () => {
     const v = await dialogo("Nova liga", `
@@ -136,6 +154,7 @@ async function novoEvento(fk, ligas, opcoes = {}) {
       ${ligas.map((l) => `<option value="${esc(l.id)}" ${opcoes.ligaId === l.id ? "selected" : ""}>${esc(l.nome)}</option>`).join("")}</select></label>
     <label>Pareamento <select name="pareamento">${Object.entries(PAREAMENTOS).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join("")}</select></label>
     <label>Rodadas suíças <input name="numRodadas" type="number" min="1" placeholder="automático pelo nº de jogadores"></label>
+    <label>Tempo de cada rodada (min) <input name="tempoRodada" type="number" min="5" value="90"></label>
     <label class="check"><input type="checkbox" name="top4" checked> Fazer top 4 para decidir o campeão</label>
     <label>Bônus por vencer o rival <input name="bonusRival" type="number" value="1"></label>`, "Criar");
   if (!v) return;
@@ -143,7 +162,7 @@ async function novoEvento(fk, ligas, opcoes = {}) {
     const liga = ligas.find((l) => l.id === v.ligaId);
     const id = await D.criar("eventos", {
       formato: fk, nome: v.nome, data: v.data, ligaId: v.ligaId || null, pareamento: v.pareamento,
-      numRodadas: v.numRodadas ? +v.numRodadas : null, top4: v.top4, bonusRival: +(v.bonusRival || liga?.bonusRival || 1),
+      numRodadas: v.numRodadas ? +v.numRodadas : null, tempoRodada: +v.tempoRodada || 90, top4: v.top4, bonusRival: +(v.bonusRival || liga?.bonusRival || 1),
       final: !!opcoes.final, status: "inscricoes", inscritos: opcoes.inscritos || [], rodadas: [], campeao: null
     });
     location.hash = "#/e/" + id;
@@ -172,6 +191,7 @@ async function telaEvento(id) {
   const salvarEv = (okMsg) => acao(() => D.salvar("eventos", ev.id, ev), okMsg).then((ok) => ok && recarregar());
 
   const rivaisDe = (j) => [...(riv.rivais[j] || [])];
+  const pedidos = adm() ? (await D.listar("pedidos", "eventoId", ev.id)).filter((p) => p.tipo === "inscricao") : [];
 
   main.innerHTML = `
     <nav class="migalha"><a href="#/">Início</a> › <a href="#/f/${esc(ev.formato)}">${esc(f.nome)}</a>${liga ? ` › <a href="#/l/${esc(liga.id)}">${esc(liga.nome)}</a>` : ""} › ${esc(ev.nome)}</nav>
@@ -180,6 +200,9 @@ async function telaEvento(id) {
       <p>${dataBR(ev.data)} · ${esc(st[ev.status])} · ${ativos.length} jogadores · ${esc(PAREAMENTOS[ev.pareamento]?.split(" (")[0] || "")}</p>
       ${ev.campeao ? `<p class="campeao">🏆 Campeão: ${linkJ(ev.campeao)}</p>` : ""}
       ${adm() ? `<div class="barra" id="barra"></div>` : ""}
+      <div class="barra"><button class="sec mini" id="comp-texto">Compartilhar no WhatsApp</button>
+        ${ev.status === "encerrado" && ev.rodadas.some((r) => r.tipo === "final") ? `<button class="sec mini" id="comp-img">Imagem do pódio</button>` : ""}
+        <button class="sec mini" id="baixar-csv">Baixar CSV</button></div>
     </section>
     ${ev.status === "encerrado" && col.length >= 2 && ev.rodadas.some((r) => r.tipo === "final") ? podio(col) : ""}
     <div class="abas"><button data-aba="inscritos">Inscritos</button><button data-aba="rodadas">Rodadas</button><button data-aba="classificacao">Classificação</button></div>
@@ -195,10 +218,15 @@ async function telaEvento(id) {
     return av.length ? `<span class="tag erro">${esc(av.join(", "))}</span>` : "";
   };
   $("#aba-inscritos").innerHTML = `
+    ${pedidos.length ? `<div class="cartao"><h3>Pedidos de inscrição</h3><ul class="lista">${pedidos.map((p) => `<li style="padding:.4rem 0">
+      ${linkJ(p.jogadorId)} com <strong>${esc(p.deck?.nome || "")}</strong> ${p.deck?.link ? `<a href="${esc(p.deck.link)}" target="_blank" rel="noopener">LigaMagic</a>` : ""}
+      ${textoValidacao(p.deck?.validacao)}
+      <button class="mini" data-aprovar="${esc(p.id)}">Aprovar</button> <button class="sec mini" data-recusar="${esc(p.id)}">Recusar</button></li>`).join("")}</ul></div>` : ""}
     ${adm() && ev.status === "inscricoes" ? `<button id="inscrever">Inscrever jogador</button>` : ""}
     <table><thead><tr><th>Jogador</th><th>${f.tipo === "multi" ? "Comandante / deck" : "Deck"}</th>${f.limiteValor ? "<th>Valor</th>" : ""}<th>Rivais</th>${adm() ? "<th></th>" : ""}</tr></thead><tbody>
     ${ev.inscritos.map((i, k) => `<tr class="${i.drop ? "drop" : ""}"><td>${linkJ(i.jogadorId)}${i.drop ? " <span class='tag'>saiu</span>" : ""}</td>
-      <td>${esc(i.deck || "")}${i.link ? ` <a href="${esc(i.link)}" target="_blank" rel="noopener">lista</a>` : ""} ${avisoDeck(i)}</td>
+      <td>${esc(i.deck || "")}${i.link ? ` <a href="${esc(i.link)}" target="_blank" rel="noopener">lista</a>` : ""} ${avisoDeck(i)}
+        ${i.validacao ? (i.validacao.ok ? `<span class="tag" title="Validada na Scryfall">✔ Scryfall</span>` : `<span class="tag erro" title="${esc(i.validacao.erros.join(" | "))}">✖ lista com problemas</span>`) : ""}</td>
       ${f.limiteValor ? `<td>${i.valor ? "R$ " + esc(i.valor) : ""}</td>` : ""}
       <td>${rivaisDe(i.jogadorId).map((r) => `⚔️ ${esc(nome(r))}`).join(", ")}</td>
       ${adm() ? `<td class="acoes-linha"><button class="sec mini" data-editar="${k}">Editar</button>
@@ -210,9 +238,15 @@ async function telaEvento(id) {
     ${i.jogadorId ? "" : `<label>Jogador <select name="jogadorId"><option value="">Novo jogador…</option>
       ${lista.filter((j) => !ev.inscritos.some((x) => x.jogadorId === j.id)).map((j) => `<option value="${esc(j.id)}">${esc(j.nome)}${j.apelido ? " (" + esc(j.apelido) + ")" : ""}</option>`).join("")}</select></label>
       <label>Nome do novo jogador <input name="novoNome" placeholder="só se for novo"></label>`}
-    <label>${f.tipo === "multi" ? "Comandante / nome do deck" : "Deck"} <input name="deck" value="${esc(i.deck || "")}"></label>
+    <label>${f.tipo === "multi" ? "Comandante / nome do deck" : "Deck"} <input name="deck" value="${esc(i.deck || "")}" placeholder="vazio = usar a lista salva do jogador, se houver"></label>
+    ${f.tipo === "multi" ? `<label>Comandante para validar (parceiros com " / ") <input name="comandante" value="${esc(i.comandante || "")}"></label>` : ""}
     ${f.limiteValor ? `<label>Valor da lista sem o comandante (R$, LigaMagic) <input name="valor" type="number" step="0.01" value="${esc(i.valor || "")}"></label>` : ""}
-    <label>Link da lista (LigaMagic, Moxfield…) <input name="link" type="url" value="${esc(i.link || "")}"></label>`;
+    <label>Link da lista na LigaMagic <input name="link" type="url" value="${esc(i.link || "")}"></label>
+    <label>Lista para validar na Scryfall (opcional) <textarea name="lista">${esc(i.lista || "")}</textarea></label>`;
+  // Inscrição a partir de uma lista salva no perfil do jogador.
+  const deDeckSalvo = (jid) => (jogadores[jid]?.decks || []).find((d) => d.formato === ev.formato);
+  const snapshot = (jid, d) => ({ jogadorId: jid, deck: d.comandante && f.tipo === "multi" ? d.comandante : d.nome, comandante: d.comandante || null,
+    valor: d.valor || null, link: d.link || null, lista: d.lista || "", validacao: d.validacao || null, drop: false });
 
   $("#inscrever")?.addEventListener("click", async () => {
     const v = await dialogo("Inscrever jogador", formInscricao(), "Inscrever");
@@ -223,15 +257,31 @@ async function telaEvento(id) {
       const ok = await acao(async () => { jid = await D.criar("jogadores", { nome: v.novoNome.trim() }); });
       if (!ok) return;
     }
-    ev.inscritos.push({ jogadorId: jid, deck: v.deck, valor: v.valor || null, link: v.link || null, drop: false });
+    const salvo = !v.deck && !v.lista && deDeckSalvo(jid);
+    if (salvo) ev.inscritos.push(snapshot(jid, salvo));
+    else {
+      const i = { jogadorId: jid, deck: v.deck, comandante: v.comandante || null, valor: v.valor || null, link: v.link || null, lista: v.lista || "", drop: false };
+      i.validacao = await rodarValidacao({ ...i, formato: ev.formato });
+      ev.inscritos.push(i);
+    }
     salvarEv("Inscrito");
   });
   $$("[data-editar]").forEach((b) => b.addEventListener("click", async () => {
     const i = ev.inscritos[+b.dataset.editar];
     const v = await dialogo("Editar inscrição de " + nome(i.jogadorId), formInscricao(i));
     if (!v) return;
-    Object.assign(i, { deck: v.deck, valor: v.valor || null, link: v.link || null });
+    const mudou = (v.lista || "") !== (i.lista || "") || (v.comandante || null) !== (i.comandante || null);
+    Object.assign(i, { deck: v.deck, comandante: v.comandante || null, valor: v.valor || null, link: v.link || null, lista: v.lista || "" });
+    if (mudou) i.validacao = await rodarValidacao({ ...i, formato: ev.formato });
     salvarEv("Salvo");
+  }));
+  $$("[data-aprovar]").forEach((b) => b.addEventListener("click", async () => {
+    const p = pedidos.find((x) => x.id === b.dataset.aprovar);
+    if (!ev.inscritos.some((i) => i.jogadorId === p.jogadorId)) ev.inscritos.push(snapshot(p.jogadorId, p.deck || {}));
+    if (await acao(async () => { await D.salvar("eventos", ev.id, ev); await D.apagar("pedidos", p.id); }, "Inscrição aprovada")) recarregar();
+  }));
+  $$("[data-recusar]").forEach((b) => b.addEventListener("click", async () => {
+    if (await acao(() => D.apagar("pedidos", b.dataset.recusar), "Pedido recusado")) recarregar();
   }));
   $$("[data-remover]").forEach((b) => b.addEventListener("click", () => { ev.inscritos.splice(+b.dataset.remover, 1); salvarEv("Removido"); }));
   $$("[data-drop]").forEach((b) => b.addEventListener("click", () => { const i = ev.inscritos[+b.dataset.drop]; i.drop = !i.drop; salvarEv(); }));
@@ -241,9 +291,30 @@ async function telaEvento(id) {
   let nSuico = 0;
   $("#aba-rodadas").innerHTML = ev.rodadas.length ? ev.rodadas.map((r, ri) => {
     const titulo = (r.tipo || "suico") === "suico" ? `Rodada ${++nSuico}` : nomeRodada(r, ri);
-    return `<div class="rodada"><h3>${titulo}</h3><div class="mesas">
+    const ativa = ri === ev.rodadas.length - 1 && r.inicio && ev.status !== "encerrado" && !r.mesas.every((m) => m.resultado);
+    return `<div class="rodada"><div class="titulo-acao"><h3>${titulo}</h3>${ativa ? `<span><span class="cronometro" id="crono"></span>
+      ${adm() ? ` <button class="sec mini" data-tempo="-5">−5 min</button> <button class="sec mini" data-tempo="5">+5 min</button> <button class="sec mini" data-tempo="0">Reiniciar</button>` : ""}</span>` : ""}</div><div class="mesas">
       ${r.mesas.map((m, mi) => cartaoMesa(m, ri, mi, f.tipo, riv, ev.id)).join("")}</div></div>`;
   }).reverse().join("") : `<p class="suave">As rodadas aparecem aqui quando o evento começar.</p>`;
+
+  // Cronômetro da rodada atual: conta a partir do pareamento.
+  if ($("#crono")) {
+    const r = ultima;
+    const tick = () => {
+      const el = $("#crono"); if (!el) return clearInterval(cronometro);
+      const resta = Math.round((r.inicio + (r.duracaoMin || 90) * 60000 - Date.now()) / 1000);
+      const a = Math.abs(resta), h = Math.floor(a / 3600), m = Math.floor(a / 60) % 60, x = a % 60;
+      const t = `${h ? h + ":" + String(m).padStart(2, "0") : m}:${String(x).padStart(2, "0")}`;
+      el.textContent = resta > 0 ? "⏱ " + t : "⏱ Tempo esgotado (+" + t + ")";
+      el.classList.toggle("acabou", resta <= 0);
+    };
+    clearInterval(cronometro); cronometro = setInterval(tick, 1000); tick();
+  }
+  $$("[data-tempo]").forEach((b) => b.addEventListener("click", () => {
+    const d = +b.dataset.tempo;
+    if (d === 0) ultima.inicio = Date.now(); else ultima.duracaoMin = Math.max(1, (ultima.duracaoMin || 90) + d);
+    salvarEv();
+  }));
 
   $$("[data-resultado]").forEach((b) => b.addEventListener("click", async () => {
     const [ri, mi] = b.dataset.resultado.split(",").map(Number);
@@ -282,12 +353,67 @@ async function telaEvento(id) {
 
   // Classificação
   $("#aba-classificacao").innerHTML = tab.length ? `
-    <table><thead><tr><th>#</th><th>Jogador</th><th>Pontos</th><th title="Bônus por vencer o rival">Rival</th><th>Total</th><th>V</th><th>E</th><th>D</th><th title="Aproveitamento médio dos adversários">Desempate</th></tr></thead><tbody>
+    <table><thead><tr><th>#</th><th>Jogador</th><th>Pontos</th><th title="Bônus por vencer o rival">Rival</th><th title="Penalidades">Pen.</th><th>Total</th><th>V</th><th>E</th><th>D</th><th title="Aproveitamento médio dos adversários">Desempate</th></tr></thead><tbody>
     ${(ev.status === "encerrado" ? col.map((j) => tab.find((t) => t.jogadorId === j)) : tab).filter(Boolean).map((l, i) => `
-      <tr class="${i < 4 && (ev.top4 || ev.status === "encerrado") ? "top" : ""}"><td>${i + 1}</td><td>${linkJ(l.jogadorId)}${ev.campeao === l.jogadorId ? " 🏆" : ""}</td><td>${l.pontos}</td><td>${l.bonus ? "+" + l.bonus : ""}</td><td><strong>${l.total}</strong></td>
+      <tr class="${i < 4 && (ev.top4 || ev.status === "encerrado") ? "top" : ""}"><td>${i + 1}</td><td>${linkJ(l.jogadorId)}${ev.campeao === l.jogadorId ? " 🏆" : ""}</td><td>${l.pontos}</td><td>${l.bonus ? "+" + l.bonus : ""}</td><td>${l.penal ? "−" + l.penal : ""}</td><td><strong>${l.total}</strong></td>
       <td>${l.V + l.B}</td><td>${l.E}</td><td>${l.D}</td><td>${pct(l.desempateOponentes)}</td></tr>`).join("")}</tbody></table>
-    <p class="suave">Vitória ${PONTOS.vitoria} · empate ${PONTOS.empate} (quem morreu antes do fim, ${PONTOS.morreuNoEmpate}) · derrota ${PONTOS.derrota} · bye ${PONTOS.bye}. Vencer seu rival vale +${ev.bonusRival ?? 1}. Desempate: aproveitamento dos adversários, depois vitórias.</p>`
+    <p class="suave">Vitória ${PONTOS.vitoria} · empate ${PONTOS.empate} (quem morreu antes do fim, ${PONTOS.morreuNoEmpate}) · derrota ${PONTOS.derrota} · bye ${PONTOS.bye}. Vencer seu rival vale +${ev.bonusRival ?? 1}. Desempate: aproveitamento dos adversários, depois vitórias.</p>
+    <h3>Penalidades</h3>
+    ${(ev.penalidades || []).length ? `<ul>${ev.penalidades.map((p, k) => `<li>${linkJ(p.jogadorId)}: ${esc(p.tipo)}${p.pontos ? ` (−${p.pontos})` : ""}${p.motivo ? ` · ${esc(p.motivo)}` : ""}
+      ${adm() ? ` <button class="sec mini" data-tirar-pen="${k}">Remover</button>` : ""}</li>`).join("")}</ul>` : `<p class="suave">Nenhuma.</p>`}
+    ${adm() ? `<button class="sec" id="nova-pen">Registrar penalidade</button>` : ""}`
     : `<p class="suave">Sem jogadores.</p>`;
+  $("#nova-pen")?.addEventListener("click", async () => {
+    const v = await dialogo("Registrar penalidade", `
+      <label>Jogador <select name="jogadorId">${ev.inscritos.map((i) => `<option value="${esc(i.jogadorId)}">${esc(nome(i.jogadorId))}</option>`).join("")}</select></label>
+      <label>Tipo <select name="tipo"><option value="adv">Advertência (sem perder pontos)</option><option value="jogo">Perda de jogo (−2 pontos)</option>
+        <option value="desc">Desclassificação (sai do evento)</option></select></label>
+      <label>Pontos a descontar (opcional, muda o padrão) <input name="pontos" type="number" min="0"></label>
+      <label>Motivo <input name="motivo" placeholder="ex.: atraso, carta marcada, conduta"></label>`, "Registrar");
+    if (!v) return;
+    const nomes = { adv: "Advertência", jogo: "Perda de jogo", desc: "Desclassificação" };
+    const padrao = { adv: 0, jogo: 2, desc: 0 };
+    ev.penalidades = ev.penalidades || [];
+    ev.penalidades.push({ jogadorId: v.jogadorId, tipo: nomes[v.tipo], pontos: v.pontos === "" ? padrao[v.tipo] : +v.pontos, motivo: v.motivo || null, rodada: suicas.length });
+    if (v.tipo === "desc") { const i = ev.inscritos.find((x) => x.jogadorId === v.jogadorId); if (i) i.drop = true; }
+    salvarEv("Penalidade registrada");
+  });
+  $$("[data-tirar-pen]").forEach((b) => b.addEventListener("click", () => { ev.penalidades.splice(+b.dataset.tirarPen, 1); salvarEv(); }));
+
+  // Compartilhar e exportar
+  const ordemFinal = (ev.status === "encerrado" ? col.map((j) => tab.find((t) => t.jogadorId === j)) : tab).filter(Boolean);
+  $("#comp-texto").addEventListener("click", () => {
+    const url = location.href;
+    let txt = `🃏 GATHERING CCÓ · ${f.nome}\n*${ev.nome}* (${dataBR(ev.data)})\n\n`;
+    if (ev.status === "encerrado") {
+      txt += ordemFinal.slice(0, 4).map((l, i) => `${["🏆", "🥈", "🥉", "🥉"][i]} ${nome(l.jogadorId)}`).join("\n");
+    } else if (ultima && !ultimaCompleta) {
+      const titulo = ultima.tipo === "final" ? "Final" : ultima.tipo === "semi" ? "Semifinais" : `Rodada ${suicas.length}`;
+      txt += `*${titulo}*\n` + ultima.mesas.map((m, k) => `${f.tipo === "multi" ? "Mesa" : "Partida"} ${k + 1}: ${m.jogadores.map(nome).join(f.tipo === "multi" ? ", " : " x ")}`).join("\n");
+    } else {
+      txt += ordemFinal.slice(0, 8).map((l, i) => `${i + 1}. ${nome(l.jogadorId)} (${l.total})`).join("\n");
+    }
+    compartilharTexto(txt + "\n\n" + url);
+  });
+  $("#comp-img")?.addEventListener("click", () => imagemPodio({ titulo: ev.nome, subtitulo: `${f.nome} · ${dataBR(ev.data)}`, nomes: col.slice(0, 4).map(nome), cor: f.cor }));
+  $("#baixar-csv").addEventListener("click", () => {
+    const linhas = [["Posição", "Jogador", "Deck", "Pontos", "Bônus rival", "Penalidades", "Total", "Vitórias", "Empates", "Derrotas", "Desempate"]];
+    ordemFinal.forEach((l, i) => {
+      const ins = ev.inscritos.find((x) => x.jogadorId === l.jogadorId) || {};
+      linhas.push([i + 1, nome(l.jogadorId), ins.deck || "", l.pontos, l.bonus, l.penal, l.total, l.V + l.B, l.E, l.D, pct(l.desempateOponentes)]);
+    });
+    linhas.push([]);
+    linhas.push(["Rodada", "Mesa", "Jogadores", "Resultado"]);
+    let n = 0;
+    ev.rodadas.forEach((r) => {
+      const t = r.tipo === "final" ? "Final" : r.tipo === "semi" ? "Semifinal" : String(++n);
+      r.mesas.forEach((m, k) => {
+        const p = R.pontosDaMesa(m, f.tipo);
+        linhas.push([t, k + 1, m.jogadores.map(nome).join(" / "), m.resultado ? m.jogadores.map((j) => `${nome(j)} ${p[j]?.r || ""}`).join(", ") : "pendente"]);
+      });
+    });
+    baixar(new Blob([csv(linhas)], { type: "text/csv;charset=utf-8" }), `${ev.nome.replace(/[\\/:*?"<>|]+/g, "_")}.csv`);
+  });
 
   // Abas
   const abrir = (a) => { $$(".aba").forEach((s) => s.hidden = s.id !== "aba-" + a); $$("[data-aba]").forEach((b) => b.classList.toggle("ativa", b.dataset.aba === a)); };
@@ -318,7 +444,7 @@ async function telaEvento(id) {
       const mesas = f.tipo === "multi"
         ? P.parearMesas(ativos, pontosAtuais, historico, ev.pareamento)
         : P.parear1v1(ativos, pontosAtuais, historico, ev.pareamento);
-      ev.rodadas.push({ tipo: "suico", mesas });
+      ev.rodadas.push({ tipo: "suico", mesas, inicio: Date.now(), duracaoMin: ev.tempoRodada || 90 });
       ev.status = "rodadas";
       salvarEv("Rodada pareada");
     };
@@ -326,13 +452,13 @@ async function telaEvento(id) {
       comecar: parear, proxima: parear,
       top4: () => {
         const classificados = tab.map((l) => l.jogadorId).filter((j) => ativos.includes(j));
-        ev.rodadas.push(P.montarTop4(classificados, f.tipo));
+        ev.rodadas.push({ ...P.montarTop4(classificados, f.tipo), inicio: Date.now(), duracaoMin: ev.tempoRodada || 90 });
         ev.status = "top4";
         salvarEv("Top 4 montado");
       },
       final: () => {
         const vencedores = ultima.mesas.map((m) => R.vencedorDaMesa(m, f.tipo));
-        ev.rodadas.push({ tipo: "final", mesas: [{ jogadores: vencedores, resultado: null }] });
+        ev.rodadas.push({ tipo: "final", mesas: [{ jogadores: vencedores, resultado: null }], inicio: Date.now(), duracaoMin: ev.tempoRodada || 90 });
         salvarEv("Final montada");
       },
       encerrar: () => { ev.status = "encerrado"; ev.campeao = tab[0]?.jogadorId || null; salvarEv("Evento encerrado"); },
@@ -357,12 +483,13 @@ async function telaEvento(id) {
           <label>Liga <select name="ligaId"><option value="">Nenhuma</option>${ligas.map((l) => `<option value="${esc(l.id)}" ${l.id === ev.ligaId ? "selected" : ""}>${esc(l.nome)}</option>`).join("")}</select></label>
           <label>Pareamento <select name="pareamento">${Object.entries(PAREAMENTOS).map(([k, t]) => `<option value="${k}" ${k === ev.pareamento ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
           <label>Rodadas suíças <input name="numRodadas" type="number" min="1" value="${esc(ev.numRodadas || "")}" placeholder="automático (${totalRodadas})"></label>
+          <label>Tempo de cada rodada (min) <input name="tempoRodada" type="number" min="5" value="${esc(ev.tempoRodada || 90)}"></label>
           <label class="check"><input type="checkbox" name="top4" ${ev.top4 ? "checked" : ""}> Top 4</label>
           <label class="check"><input type="checkbox" name="final" ${ev.final ? "checked" : ""}> É a final anual da liga</label>
           <label>Bônus por vencer o rival <input name="bonusRival" type="number" value="${esc(ev.bonusRival ?? 1)}"></label>`);
         if (!v) return;
         Object.assign(ev, { nome: v.nome, data: v.data, ligaId: v.ligaId || null, pareamento: v.pareamento,
-          numRodadas: v.numRodadas ? +v.numRodadas : null, top4: v.top4, final: v.final, bonusRival: +v.bonusRival });
+          numRodadas: v.numRodadas ? +v.numRodadas : null, top4: v.top4, final: v.final, bonusRival: +v.bonusRival, tempoRodada: +v.tempoRodada || 90 });
         salvarEv("Salvo");
       },
       "apagar-ev": async () => {
@@ -450,47 +577,78 @@ async function telaLiga(id) {
 // ---------- Jogadores ----------
 async function telaJogadores() {
   const lista = await carregarJogadores();
+  const vinculos = adm() ? (await D.listar("pedidos", "tipo", "vinculo")) : [];
   main.innerHTML = `
     <nav class="migalha"><a href="#/">Início</a> › Jogadores</nav>
-    <div class="titulo-acao"><h2>Jogadores</h2>${adm() ? `<button id="novo-j">Novo jogador</button>` : ""}</div>
-    ${lista.length ? `<ul class="lista grade-lista">${lista.map((j) => `<li><a href="#/j/${esc(j.id)}"><strong>${esc(j.nome)}</strong>${j.apelido ? ` <span class="suave">${esc(j.apelido)}</span>` : ""}</a></li>`).join("")}</ul>`
+    <div class="titulo-acao"><h2>Jogadores</h2>${adm() ? `<span><button class="sec" id="backup">Backup (JSON)</button> <button id="novo-j">Novo jogador</button></span>` : ""}</div>
+    ${vinculos.length ? `<div class="cartao"><h3>Pedidos de vínculo de conta</h3><ul>${vinculos.map((p) => `<li>Conta Google <strong>${esc(p.conta || p.uid)}</strong> diz ser ${linkJ(p.jogadorId)}
+      <button class="mini" data-vinc="${esc(p.id)}">Aprovar</button> <button class="sec mini" data-recusa="${esc(p.id)}">Recusar</button></li>`).join("")}</ul></div>` : ""}
+    ${lista.length ? `<ul class="lista grade-lista">${lista.map((j) => `<li><a href="#/j/${esc(j.id)}" style="flex-direction:row;gap:.6rem;align-items:center">${avatar(j)}<span><strong>${esc(j.apelido || j.nome)}</strong>${j.apelido ? `<br><span class="suave">${esc(j.nome)}</span>` : ""}</span></a></li>`).join("")}</ul>`
       : `<p class="suave">Nenhum jogador cadastrado.</p>`}`;
   $("#novo-j")?.addEventListener("click", async () => {
-    const v = await dialogo("Novo jogador", `<label>Nome <input name="nome" required></label><label>Apelido (aparece nas mesas) <input name="apelido"></label>`);
+    const v = await dialogo("Novo jogador", `<label>Nome <input name="nome" required></label><label>Nome de usuário (aparece nas mesas) <input name="apelido"></label>`);
     if (!v) return;
     if (await acao(() => D.criar("jogadores", { nome: v.nome.trim(), apelido: v.apelido.trim() || null }), "Jogador criado")) recarregar();
+  });
+  $$("[data-vinc]").forEach((b) => b.addEventListener("click", async () => {
+    const p = vinculos.find((x) => x.id === b.dataset.vinc);
+    const j = jogadores[p.jogadorId];
+    if (j.uid) return aviso("Esse jogador já tem uma conta vinculada.", "erro");
+    if (await acao(async () => { await D.salvar("jogadores", j.id, { ...j, uid: p.uid }); await D.apagar("pedidos", p.id); }, "Conta vinculada")) recarregar();
+  }));
+  $$("[data-recusa]").forEach((b) => b.addEventListener("click", async () => { if (await acao(() => D.apagar("pedidos", b.dataset.recusa))) recarregar(); }));
+  $("#backup")?.addEventListener("click", async () => {
+    const dados = {};
+    for (const c of ["jogadores", "ligas", "eventos", "casuais", "pedidos"]) dados[c] = await D.listar(c);
+    baixar(new Blob([JSON.stringify({ geradoEm: new Date().toISOString(), ...dados }, null, 2)], { type: "application/json" }),
+      `gathering-cco-backup-${new Date().toISOString().slice(0, 10)}.json`);
   });
 }
 
 async function telaJogador(id) {
-  const [eventos] = await Promise.all([D.listar("eventos"), carregarJogadores()]);
+  const [eventos, casuais] = await Promise.all([D.listar("eventos"), D.listar("casuais"), carregarJogadores()]);
   const j = jogadores[id];
   if (!j) { main.innerHTML = "<p>Jogador não encontrado.</p>"; return; }
+  const porFormato = {};
   const blocos = Object.entries(FORMATOS).map(([fk, f]) => {
     const evs = eventos.filter((e) => e.formato === fk);
     const s = R.estatisticasJogador(id, evs, f.tipo);
-    if (!s.eventos) return "";
     const riv = R.calcularRivais(evs, f.tipo);
+    porFormato[fk] = { stats: s, vingancas: riv.bonus.filter((b) => b.jogador === id).length };
+    if (!s.eventos) return "";
     const meus = [...(riv.rivais[id] || [])];
     const deQuem = Object.entries(riv.rivais).filter(([, set]) => set.has(id)).map(([a]) => a);
     const contra = Object.entries(s.contra).sort((a, b) => b[1].mesas - a[1].mesas);
+    const decks = Object.entries(s.decks).sort((a, b) => b[1].jogos - a[1].jogos);
     return `<section class="cartao" style="--cor:${f.cor}"><h3>${esc(f.nome)}</h3>
-      <p><strong>${s.eventos}</strong> eventos · <strong>${s.titulos}</strong> títulos · ${s.V}V ${s.E}E ${s.D}D · ${s.jogos ? pct(s.V / s.jogos) : "0%"} de vitórias</p>
-      ${meus.length ? `<p class="rival">⚔️ Seus rivais: ${meus.map(linkJ).join(", ")} (vencer vale bônus)</p>` : ""}
-      ${deQuem.length ? `<p>Você é o rival de: ${deQuem.map(linkJ).join(", ")}</p>` : ""}
-      ${contra.length ? `<details><summary>Contra cada adversário</summary><table><thead><tr><th>Adversário</th><th>Mesas juntos</th><th>Você venceu</th><th>Ele venceu</th></tr></thead><tbody>
+      <p><strong>${s.eventos}</strong> eventos · <strong>${s.titulos}</strong> títulos · ${s.tops} top 4 · ${s.V}V ${s.E}E ${s.D}D · ${s.jogos ? pct(s.V / s.jogos) : "0%"} de vitórias</p>
+      ${meus.length ? `<p class="rival">⚔️ Rivais: ${meus.map(linkJ).join(", ")} (vencer vale bônus)</p>` : ""}
+      ${deQuem.length ? `<p>É o rival de: ${deQuem.map(linkJ).join(", ")}</p>` : ""}
+      ${decks.length ? `<details><summary>${f.tipo === "multi" ? "Comandantes" : "Decks"} que jogou</summary><table><thead><tr><th>${f.tipo === "multi" ? "Comandante" : "Deck"}</th><th>Eventos</th><th>Mesas</th><th>Vitórias</th><th>%</th></tr></thead><tbody>
+        ${decks.map(([n, d]) => `<tr><td>${esc(n)}</td><td>${d.eventos}</td><td>${d.jogos}</td><td>${d.V}</td><td>${d.jogos ? pct(d.V / d.jogos) : ""}</td></tr>`).join("")}</tbody></table></details>` : ""}
+      ${contra.length ? `<details><summary>Contra cada adversário</summary><table><thead><tr><th>Adversário</th><th>Mesas juntos</th><th>Venceu</th><th>Perdeu para ele</th></tr></thead><tbody>
         ${contra.map(([o, c]) => `<tr><td>${linkJ(o)}</td><td>${c.mesas}</td><td>${c.venci}</td><td>${c.perdi}</td></tr>`).join("")}</tbody></table></details>` : ""}
     </section>`;
   }).join("");
+  const meusCasuais = casuais.filter((c) => (c.jogadores || []).some((x) => x.jogadorId === id));
+  const vitCasuais = meusCasuais.filter((c) => c.vencedor != null && c.jogadores[c.vencedor]?.jogadorId === id).length;
+  const cq = R.conquistas(porFormato, meusCasuais.length);
   main.innerHTML = `
-    <nav class="migalha"><a href="#/">Início</a> › <a href="#/jogadores">Jogadores</a> › ${esc(j.nome)}</nav>
-    <div class="titulo-acao"><h2>${esc(j.nome)}${j.apelido ? ` <span class="suave">"${esc(j.apelido)}"</span>` : ""}</h2>
+    <nav class="migalha"><a href="#/">Início</a> › <a href="#/jogadores">Jogadores</a> › ${esc(j.apelido || j.nome)}</nav>
+    <div class="titulo-acao"><h2>${avatar(j, true)} ${esc(j.apelido || j.nome)}${j.apelido ? ` <span class="suave">${esc(j.nome)}</span>` : ""}</h2>
       ${adm() ? `<span><button class="sec" id="editar-j">Editar</button></span>` : ""}</div>
-    ${blocos || `<p class="suave">Ainda não jogou nenhum evento.</p>`}`;
+    <section class="cartao"><h3>Conquistas (${cq.filter((c) => c.ok).length}/${cq.length})</h3><div class="conquistas">
+      ${cq.map((c) => `<div class="conquista ${c.ok ? "" : "nao"}" title="${esc(c.desc)}"><b>${c.icone} ${esc(c.nome)}</b>${esc(c.desc)}</div>`).join("")}</div></section>
+    ${blocos || `<p class="suave">Ainda não jogou nenhum evento.</p>`}
+    ${(j.decks || []).length ? `<section class="cartao"><h3>Listas salvas</h3><ul>${j.decks.map((d) => `<li><strong>${esc(d.nome)}</strong> <span class="tag">${esc(FORMATOS[d.formato]?.nome || "")}</span> <a href="${esc(d.link)}" target="_blank" rel="noopener">LigaMagic</a> ${d.validacao ? (d.validacao.ok ? "✔" : "✖") : ""}</li>`).join("")}</ul></section>` : ""}
+    ${meusCasuais.length ? `<section class="cartao"><h3>Partidas casuais</h3><p>${meusCasuais.length} partidas · ${vitCasuais} vitórias <span class="suave">(não contam para o competitivo)</span></p></section>` : ""}`;
   $("#editar-j")?.addEventListener("click", async () => {
-    const v = await dialogo("Editar jogador", `<label>Nome <input name="nome" value="${esc(j.nome)}" required></label><label>Apelido <input name="apelido" value="${esc(j.apelido || "")}"></label>`);
+    const v = await dialogo("Editar jogador", `<label>Nome <input name="nome" value="${esc(j.nome)}" required></label><label>Nome de usuário <input name="apelido" value="${esc(j.apelido || "")}"></label>
+      ${j.uid ? `<label class="check"><input type="checkbox" name="desvincular"> Desvincular a conta Google</label>` : ""}`);
     if (!v) return;
-    if (await acao(() => D.salvar("jogadores", id, { ...j, nome: v.nome.trim(), apelido: v.apelido.trim() || null }), "Salvo")) recarregar();
+    const novo = { ...j, nome: v.nome.trim(), apelido: v.apelido.trim() || null };
+    if (v.desvincular) novo.uid = null;
+    if (await acao(() => D.salvar("jogadores", id, novo), "Salvo")) recarregar();
   });
 }
 
@@ -519,6 +677,11 @@ async function telaRegras() {
       <li>Commander: os 4 primeiros jogam uma mesa final; quem vencer é o campeão.</li>
       <li>1x1: semifinais 1º x 4º e 2º x 3º, depois a final.</li>
       <li>Desempate da classificação: aproveitamento médio dos adversários (piso de 33%), depois número de vitórias.</li></ul></section>
+    <section class="cartao"><h3>Tempo, penalidades e listas</h3><ul>
+      <li>Ao parear, a rodada começa a contar o tempo (padrão 1h30, ajustável por evento e com ±5 min durante a rodada).</li>
+      <li>Penalidades: advertência (sem perder pontos), perda de jogo (−2 pontos) e desclassificação (sai do evento).</li>
+      <li>Listas são validadas na Scryfall: legalidade no formato, número de cartas, cópias, comandante e identidade de cor. O valor em reais segue a LigaMagic.</li>
+      <li>Partidas na mesa casual não contam para ranking, rivais nem conquistas de evento.</li></ul></section>
     <section class="cartao"><h3>Liga e final anual</h3><ul>
       <li>Uma liga (ex.: "Commander 500 2027") junta várias edições (ex.: "14ª edição").</li>
       <li>Cada edição soma pontos no ranking anual. Os primeiros vão para a final anual.</li></ul></section>`;
@@ -529,7 +692,7 @@ function montarLogin() {
   const box = $("#auth");
   D.aoMudarLogin((s) => {
     if (D.modoDemo) box.innerHTML = `<span class="tag">Modo demonstração</span>`;
-    else if (s.usuario) box.innerHTML = `<span>${esc(s.usuario.displayName || "")}${s.admin ? ` <span class="tag ouro">admin</span>` : ""}</span><button class="sec" id="sair">Sair</button>`;
+    else if (s.usuario) box.innerHTML = `<span><a href="#/eu">${esc(s.usuario.displayName || "")}</a>${s.admin ? ` <span class="tag ouro">admin</span>` : ""}</span><button class="sec" id="sair">Sair</button>`;
     else box.innerHTML = `<button id="entrar">Entrar com Google</button>`;
     $("#entrar")?.addEventListener("click", () => D.entrar().catch((e) => aviso(e.message, "erro")));
     $("#sair")?.addEventListener("click", () => D.sair());

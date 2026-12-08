@@ -14,6 +14,7 @@ export function dataBR(iso) {
 export function pct(x) { return Math.round(x * 100) + "%"; }
 
 export function aviso(msg, tipo = "ok") {
+  document.querySelectorAll(".toast").forEach((t) => t.remove());
   const el = document.createElement("div");
   el.className = "toast " + tipo;
   el.textContent = msg;

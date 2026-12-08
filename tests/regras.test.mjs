@@ -74,4 +74,17 @@ const evP = { id: "p", data: "2026-01-01", inscritos: [{ jogadorId: "a", deck: "
 const bans = preconsBanidos([evP], { jogosMin: 24, winrateMin: 1/3 });
 assert.ok(bans.find((x) => x.deck === "Deck X").banido);
 assert.ok(!bans.find((x) => x.deck === "Deck Y").banido);
-console.log("todos os testes passaram");
+// Penalidade desconta pontos
+const evPen = { ...ev2, penalidades: [{ jogadorId: "a", pontos: 2, tipo: "Perda de jogo" }] };
+assert.equal(classificacao(evPen, "multi", r.bonus, 1).find((l) => l.jogadorId === "a").total, 4);
+// Decks do formato e conquistas
+import("../js/regras.js").then(({ decksDoFormato, estatisticasJogador, conquistas }) => {
+  const dd = decksDoFormato([evP], "multi");
+  assert.equal(dd.find((x) => x.deck === "Deck X").V, 24);
+  const st = estatisticasJogador("d", [evT], "1v1");
+  assert.equal(st.titulos, 1); assert.equal(st.tops, 1);
+  const cq = conquistas({ pauper: { stats: st, vingancas: 0 } });
+  assert.ok(cq.find((c) => c.nome === "Campeão").ok);
+  assert.ok(!cq.find((c) => c.nome === "Tricampeão").ok);
+  console.log("todos os testes passaram");
+});

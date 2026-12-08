@@ -15,7 +15,11 @@ Site para acompanhar os torneios locais de **Magic: The Gathering** da turma de 
 - **Ligas**: várias edições somam no ranking anual, com linha de corte e criação da final anual com o top N.
 - Precon: desempenho por deck e ban automático estilo Liga Preconauta (24+ jogos e 33,33%+ de vitórias).
 - Commander 500: aviso quando a lista passa de R$ 500.
-- Perfil do jogador: estatísticas por formato, rivais e confronto direto.
+- Perfil do jogador: estatísticas por formato, comandantes jogados, rivais, confronto direto e conquistas automáticas.
+- Meu perfil (login Google): nome de usuário, foto, listas salvas (link da LigaMagic obrigatório) e pedido de inscrição que o admin aprova.
+- Validação das listas pela Scryfall: legalidade, número de cartas, cópias, comandante e identidade de cor.
+- Cronômetro da rodada (padrão 1h30, ajustável), penalidades, compartilhar no WhatsApp (texto e imagem do pódio), CSV e backup.
+- Mesa casual: contador de vida com tempo de jogo no centro; não conta para o competitivo.
 
 ## Stack
 
@@ -34,8 +38,12 @@ js/dados.js             Firestore + login Google, ou localStorage no modo demons
 js/formatos.js          formatos, regras e tabela de pontos
 js/regras.js            pontuação, classificação, rivais, rankings, ban de precon
 js/pareamento.js        suíço, power pods, aleatório, bye, top 4
+js/perfil.js            meu perfil, listas salvas, pedidos
+js/scryfall.js          validação de listas
+js/mesa.js              mesa casual (contador de vida)
+js/compartilhar.js      WhatsApp, imagem do pódio, CSV
 js/app.js               telas
-tests/regras.test.mjs   testes da lógica (node tests/regras.test.mjs)
+tests/                  testes (node tests/regras.test.mjs e node tests/scryfall.test.mjs)
 firestore.rules         rascunho das regras de segurança
 .nojekyll               faz o GitHub Pages servir os arquivos como estão
 ```
@@ -47,6 +55,8 @@ firestore.rules         rascunho das regras de segurança
 | `jogadores` | nome, apelido                              |
 | `ligas`     | formato, nome, ano, como somar, vagas na final |
 | `eventos`   | formato, liga, data, pareamento, inscritos, rodadas com mesas e resultados |
+| `pedidos`   | pedidos de inscrição e de vínculo de conta |
+| `casuais`   | partidas da mesa casual                    |
 | `admins`    | um documento por uid de quem pode editar   |
 
 Classificação, ranking anual, rivais e pódio são **calculados** a partir dos resultados, sem coleção própria.
