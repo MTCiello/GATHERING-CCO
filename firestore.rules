@@ -1,7 +1,6 @@
 rules_version = '2';
-// RASCUNHO. Regra geral: todo mundo lê, só admins escrevem.
-// Um usuário é admin se existir o documento /admins/{uid}.
-// Crie esse documento pelo Console do Firebase para cada admin.
+// Todo mundo lê; só admins escrevem.
+// Um usuário é admin se existir o documento /admins/{uid} (crie pelo Console do Firebase).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -10,7 +9,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
-    // Lista de admins: cada um pode ver se é admin; ninguém escreve pelo site.
+    // Cada um só consegue ver se é admin; ninguém altera pelo site.
     match /admins/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow write: if false;
@@ -21,17 +20,17 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    match /torneios/{id} {
+    match /ligas/{id} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    match /partidas/{id} {
+    // Um documento por evento, com inscritos, rodadas, mesas e resultados dentro.
+    match /eventos/{id} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    // Qualquer outra coleção fica fechada até ser pensada.
     match /{document=**} {
       allow read, write: if false;
     }

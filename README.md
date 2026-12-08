@@ -2,7 +2,20 @@
 
 Site para acompanhar os torneios locais de **Magic: The Gathering** da turma de Chapecó: jogadores, torneios, partidas e o pódio de cada torneio.
 
-> Status: **base do projeto**. As funcionalidades ainda vão ser descritas e construídas.
+> Status: **primeira versão do app**. Sem o Firebase configurado, o site roda em **modo demonstração** (dados só no navegador, você é admin), bom para testar.
+
+## O que já faz
+
+- Espaço separado para cada formato: Commander 500, Commander Precon, Premodern e Pauper.
+- Eventos com inscrição (deck, valor da lista, link), pareamento **suíço**, **power pods** ou **aleatório**.
+- Commander em mesas de 4 (3 ou 5 quando não fecha), com ordem de assentos sorteada; 1x1 melhor de 3 com bye.
+- Pontuação: vitória 4, empate 2 (quem morreu antes do fim 1), derrota 1, bye 4.
+- **Rival**: perdeu 3 vezes seguidas para alguém, ele vira seu rival; vencer o rival dá bônus (padrão +1) e encerra a rivalidade.
+- Top 4 e campeão com pódio (mesa final no Commander; semifinal e final no 1x1).
+- **Ligas**: várias edições somam no ranking anual, com linha de corte e criação da final anual com o top N.
+- Precon: desempenho por deck e ban automático estilo Liga Preconauta (24+ jogos e 33,33%+ de vitórias).
+- Commander 500: aviso quando a lista passa de R$ 500.
+- Perfil do jogador: estatísticas por formato, rivais e confronto direto.
 
 ## Stack
 
@@ -14,10 +27,15 @@ Site para acompanhar os torneios locais de **Magic: The Gathering** da turma de 
 ## Estrutura
 
 ```
-index.html              página inicial
+index.html              página única (as telas são trocadas pelo #endereço)
 css/style.css           estilos
 js/firebase-config.js   configuração pública do Firebase (placeholders)
-js/app.js               inicia o Firebase e o login
+js/dados.js             Firestore + login Google, ou localStorage no modo demonstração
+js/formatos.js          formatos, regras e tabela de pontos
+js/regras.js            pontuação, classificação, rivais, rankings, ban de precon
+js/pareamento.js        suíço, power pods, aleatório, bye, top 4
+js/app.js               telas
+tests/regras.test.mjs   testes da lógica (node tests/regras.test.mjs)
 firestore.rules         rascunho das regras de segurança
 .nojekyll               faz o GitHub Pages servir os arquivos como estão
 ```
@@ -26,12 +44,12 @@ firestore.rules         rascunho das regras de segurança
 
 | Coleção     | O que guarda                               |
 |-------------|--------------------------------------------|
-| `jogadores` | nome, apelido, foto                        |
-| `torneios`  | nome, data, formato, participantes         |
-| `partidas`  | torneio, rodada, jogadores, resultado      |
+| `jogadores` | nome, apelido                              |
+| `ligas`     | formato, nome, ano, como somar, vagas na final |
+| `eventos`   | formato, liga, data, pareamento, inscritos, rodadas com mesas e resultados |
 | `admins`    | um documento por uid de quem pode editar   |
 
-O ranking e o pódio são **calculados** a partir das partidas, sem coleção própria.
+Classificação, ranking anual, rivais e pódio são **calculados** a partir dos resultados, sem coleção própria.
 
 ## Regras de acesso
 

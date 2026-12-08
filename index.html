@@ -9,24 +9,13 @@
 </head>
 <body>
   <header class="topo">
-    <h1>GATHERING <span>CCÓ</span></h1>
-    <div id="auth">
-      <button id="btn-login" hidden>Entrar com Google</button>
-      <span id="usuario" hidden></span>
-      <button id="btn-logout" hidden>Sair</button>
-    </div>
+    <a href="#/" class="marca"><h1>GATHERING <span>CCÓ</span></h1></a>
+    <nav class="menu"><a href="#/jogadores">Jogadores</a><a href="#/regras">Regras</a></nav>
+    <div id="auth"></div>
   </header>
-
-  <main>
-    <section class="boas-vindas">
-      <h2>Torneios de Magic entre amigos</h2>
-      <p>Resultados, partidas e o pódio de cada torneio, num lugar só.</p>
-      <p class="aviso" id="status">Em construção.</p>
-    </section>
-  </main>
-
-  <footer>Feito em Chapecó.</footer>
-
+  <div id="demo" class="faixa" hidden>Modo demonstração: o Firebase ainda não foi configurado, então os dados ficam só neste navegador.</div>
+  <main id="conteudo"><p class="suave">Carregando…</p></main>
+  <footer>GATHERING CCÓ · torneios de Magic em Chapecó</footer>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>
