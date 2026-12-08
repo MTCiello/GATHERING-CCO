@@ -785,6 +785,40 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .mesa-jogo .q-lugar .q-cmd { min-width: 0; }
 .mesa-jogo .q-cmd small { font-size: clamp(.55rem, 10cqmin, .8rem); }
 
+/* Marcadores no painel: só ícones, numa CAIXA FIXA de 4 colunas x 2 linhas (8 lugares).
+   A caixa ocupa sempre o mesmo espaço, com ou sem marcadores (fica invisível quando vazia), então a vida e o mapa nunca pulam.
+   Enche da esquerda para a direita e desce para a linha de baixo; passou de 8, o oitavo vira "+N" (o cartão do jogador mostra todos). */
+.mesa-jogo .rot { --mk: clamp(20px, min(calc(var(--fh) * .09), calc(var(--fw) * .07)), 32px); --mkgap: 6px; --mkc: 4; --mkr: 2; }
+.mesa-jogo .rot .chips { display: none !important; }
+.mesa-jogo .rot .marcas { grid-area: marcas; position: static; transform: none; flex: none; pointer-events: none;
+  display: grid; grid-template-columns: repeat(var(--mkc), var(--mk)); grid-template-rows: repeat(var(--mkr), var(--mk)); grid-auto-rows: 0; gap: var(--mkgap);
+  width: calc(var(--mk) * var(--mkc) + var(--mkgap) * (var(--mkc) - 1)); height: calc(var(--mk) * var(--mkr) + var(--mkgap) * (var(--mkr) - 1));
+  align-content: start; justify-content: start; overflow: visible; }
+.mesa-jogo .rot .marcas[hidden] { display: grid; visibility: hidden; }
+.mesa-jogo .rot .mk { position: relative; display: grid; place-items: center; border-radius: 8px; background: rgba(17,17,17,.6); color: #f3ece2; }
+.mesa-jogo .rot .mk svg { width: 62%; height: 62%; }
+.mesa-jogo .rot .mk b { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; background: #FB6900; color: #111;
+  font: 600 .625rem/16px "DM Mono", monospace; text-align: center; }
+.mesa-jogo .rot .mk.perigo { background: #F70B17; color: #fff; }
+.mesa-jogo .rot .mk.mais-mk { font: 600 .75rem/1 "DM Mono", monospace; color: #f3ece2; }
+/* Painel alto: nome, vida, mapa e, por último, a caixa de marcadores (tudo em coluna). Painel sob o relógio: a caixa entra numa linha própria. */
+.mesa-jogo .painel.sob-relogio .rot .info { grid-template-areas: "nome nome" "vida minis" "sub sub" "marcas marcas"; }
+/* Painel baixo (pouca altura para quem senta): três colunas, marcadores | vida | mapa. Estreito também: a caixa fica 2 x 4. */
+@container (max-height: 340px) {
+  .mesa-jogo .painel .rot.g0 .info, .mesa-jogo .painel .rot.g180 .info { display: grid; grid-template-columns: auto auto auto; grid-template-areas: "nome nome nome" "marcas vida minis" "marcas sub minis";
+    align-content: center; justify-content: center; justify-items: center; align-items: center; column-gap: clamp(8px, 3cqmin, 16px); row-gap: 4px; }
+}
+@container (max-height: 340px) and (max-width: 400px) { .mesa-jogo .rot.g0, .mesa-jogo .rot.g180 { --mkc: 2; --mkr: 4; } }
+@container (max-width: 340px) {
+  .mesa-jogo .painel .rot.g90 .info, .mesa-jogo .painel .rot.gm90 .info { display: grid; grid-template-columns: auto auto auto; grid-template-areas: "nome nome nome" "marcas vida minis" "marcas sub minis";
+    align-content: center; justify-content: center; justify-items: center; align-items: center; column-gap: clamp(8px, 3cqmin, 16px); row-gap: 4px; }
+}
+@container (max-width: 340px) and (max-height: 400px) { .mesa-jogo .rot.g90, .mesa-jogo .rot.gm90 { --mkc: 2; --mkr: 4; } }
+.mesa-jogo .rot .nomej { grid-area: nome; }
+.mesa-jogo .rot .linha-vida { grid-area: vida; }
+.mesa-jogo .rot .minis { grid-area: minis; }
+.mesa-jogo .rot .sub-vida { grid-area: sub; }
+
 /* ---------- Início fixo: só os cards se movem (Google Carteira) ---------- */
 body.no-inicio { overflow: hidden; overscroll-behavior: none; }
 body.no-inicio main { padding-bottom: 0; }

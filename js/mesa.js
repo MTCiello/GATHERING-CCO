@@ -2,10 +2,10 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081852";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081852";
-import { rolarDado, jogarMoeda, iconeDado } from "./rolagem.js?v=202612081852";
-import { FORMATOS } from "./formatos.js?v=202612081852";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081900";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081900";
+import { rolarDado, jogarMoeda, iconeDado } from "./rolagem.js?v=202612081900";
+import { FORMATOS } from "./formatos.js?v=202612081900";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -220,13 +220,15 @@ function jogo(main, ctx, st) {
     p.classList.toggle("da-vez", st.vez === i && !j.eliminado);
     const m = modoCmd[i];
     p.classList.toggle("modo-cmd", m != null);
+    // Marcadores ativos: só o ícone (com o número quando tem), numa grade fixa de 4 por linha.
     const chips = [];
-    if (st.monarca === i) chips.push(`<span class="chip">Monarca</span>`);
-    if (st.iniciativa === i) chips.push(`<span class="chip">Iniciativa</span>`);
-    if (j.bencao) chips.push(`<span class="chip">Ascender</span>`);
-    if (j.ko) chips.push(`<span class="chip perigo">K.O.</span>`);
-    if (st.diaNoite) chips.push(`<span class="chip">${st.diaNoite === "dia" ? "Dia" : "Noite"}</span>`);
-    for (const [k, , nm] of CONTADORES) if (j.cont[k]) chips.push(`<span class="chip ${k === "veneno" && j.cont[k] >= 7 ? "perigo" : ""}">${nm.split(" ")[0]} ${j.cont[k]}</span>`);
+    const icm = (k, nome, v = "", perigo = false, ic = svgC(k)) => chips.push(`<span class="mk ${perigo ? "perigo" : ""}" title="${nome}${v ? " " + v : ""}" aria-label="${nome}${v ? " " + v : ""}">${ic}${v ? `<b>${v}</b>` : ""}</span>`);
+    if (st.monarca === i) icm("monarca", "Monarca");
+    if (st.iniciativa === i) icm("iniciativa", "Iniciativa");
+    if (j.bencao) icm("bencao", "Ascender");
+    if (st.diaNoite) icm("dia", st.diaNoite === "dia" ? "Dia" : "Noite", "", false, svg(st.diaNoite === "dia" ? "sol" : "lua"));
+    for (const [k, , nm] of CONTADORES) if (j.cont[k]) icm(k, nm.split(" (")[0], j.cont[k], k === "veneno" && j.cont[k] >= 7);
+    if (j.ko) icm("ko", "K.O.", "", true, svg("fechar"));
     const inicial = st.mostrarInicial && st.inicial === i && st.turno === 1;
     const fonte = m != null ? st.jogadores[+m.replace("b", "")] : null;
     const dl = deltas[i] ? `<span class="delta">${(deltas[i].v > 0 ? "+" : "") + deltas[i].v}</span>` : "";
@@ -242,7 +244,7 @@ function jogo(main, ctx, st) {
               aria-label="${eu ? "Voltar para a vida" : "Dano de comandante de " + esc(o.nome) + rot}"><span>${eu ? "eu" : v}</span></button>`; };
           return `<div class="lugar" style="grid-row:${r};grid-column:${c}">${fatia(String(k), "")}${!eu && o.parceiro ? fatia(k + "b", " (parceiro)") : ""}</div>`;
         }).join("")}</div>
-        <div class="chips">${chips.join("")}</div>`;
+        <div class="marcas" ${chips.length ? "" : "hidden"}>${(chips.length > 8 ? [...chips.slice(0, 7), `<span class="mk mais-mk" aria-label="mais ${chips.length - 7} marcadores">+${chips.length - 7}</span>`] : chips).join("")}</div>`;
     $(".info", p).classList.toggle("eliminado", j.eliminado);
   }
   function pintar() {
