@@ -2,8 +2,9 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081438";
-import { FORMATOS } from "./formatos.js?v=202612081438";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081453";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081453";
+import { FORMATOS } from "./formatos.js?v=202612081453";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -30,45 +31,6 @@ async function arteDaCarta(nome) {
     const c = await r.json();
     return c.image_uris?.art_crop || c.card_faces?.[0]?.image_uris?.art_crop || null;
   } catch { return null; }
-}
-
-// Sugestões de nomes de carta enquanto digita (Scryfall autocomplete).
-async function sugerirCartas(q) {
-  if (!q || q.trim().length < 2) return [];
-  try {
-    const r = await fetch("https://api.scryfall.com/cards/autocomplete?q=" + encodeURIComponent(q.trim()));
-    return r.ok ? (await r.json()).data.slice(0, 12) : [];
-  } catch { return []; }
-}
-
-// Todas as artes diferentes de uma carta, para o jogador escolher a que quiser.
-async function artesDaCarta(nome) {
-  if (!nome) return [];
-  try {
-    const q = `!"${nome.replace(/"/g, "")}"`;
-    const r = await fetch("https://api.scryfall.com/cards/search?unique=art&order=released&q=" + encodeURIComponent(q));
-    if (!r.ok) { const a = await arteDaCarta(nome); return a ? [{ arte: a, set: "" }] : []; }
-    const lista = (await r.json()).data || [];
-    return lista.map((c) => ({ arte: c.image_uris?.art_crop || c.card_faces?.[0]?.image_uris?.art_crop, set: (c.set || "").toUpperCase() }))
-      .filter((x) => x.arte).slice(0, 24);
-  } catch { return []; }
-}
-
-// Liga um campo de texto às sugestões do Scryfall (usa um <datalist> próprio).
-export function ligarSugestoes(inp) {
-  const id = "dl-carta-" + Math.random().toString(36).slice(2, 8);
-  const dl = document.createElement("datalist");
-  dl.id = id;
-  inp.setAttribute("list", id);
-  inp.after(dl);
-  let t = null;
-  inp.addEventListener("input", () => {
-    clearTimeout(t);
-    t = setTimeout(async () => {
-      const nomes = await sugerirCartas(inp.value);
-      dl.innerHTML = nomes.map((n) => `<option value="${esc(n)}">`).join("");
-    }, 250);
-  });
 }
 
 // ---------------- Configuração ----------------
@@ -102,16 +64,31 @@ export async function telaMesa(main, ctx) {
   const porNome = (n) => lista.find((j) => (j.apelido || j.nome).toLowerCase() === (n || "").toLowerCase());
   const linhas = () => {
     const n = +form.n.value;
-    const ant = $$("#nomes .linha-j").map((l) => ({ nome: $("[name^=j]", l).value, arte: $("[name^=a]", l).value, cor: $("[name^=c]", l).value }));
+    const ant = $$("#nomes .linha-j").map((l) => ({ nome: $("[name^=j]", l).value, arte: $("[name^=a]", l).value, cor: $("[name^=c]", l).value,
+      arteEscolhida: $("[name^=x]", l).value ? JSON.parse($("[name^=x]", l).value) : null }));
     const ult = cfg.jogadores || [];
     $("#nomes").innerHTML = Array.from({ length: n }, (_, i) => {
       const v = ant[i] || ult[i] || {};
       return `<div class="linha-j">
         <input type="color" name="c${i}" value="${esc(v.cor || CORES[i % CORES.length])}" title="Cor">
         <input name="j${i}" list="dl-jog" value="${esc(v.nome || "")}" placeholder="Jogador ${i + 1}">
-        <input name="a${i}" value="${esc(v.arte || "")}" placeholder="Carta para o fundo (opcional)"></div>`;
+        <div class="campo-arte"><input name="a${i}" value="${esc(v.arte || "")}" placeholder="Carta para o fundo (opcional)">
+          <input type="hidden" name="x${i}" value="${esc(v.arteEscolhida ? JSON.stringify(v.arteEscolhida) : "")}">
+          <button type="button" class="sec mini" data-escolher="${i}" title="Escolher edição e arte">Arte</button></div></div>`;
     }).join("");
-    $$("#nomes [name^=a]").forEach(ligarSugestoes);
+    $$("#nomes [name^=a]").forEach((inp) => {
+      ligarSugestoes(inp);
+      // Digitou outro nome: a arte escolhida antes deixa de valer.
+      inp.addEventListener("input", () => { form["x" + inp.name.slice(1)].value = ""; });
+    });
+    $$("#nomes [data-escolher]").forEach((b) => b.addEventListener("click", async () => {
+      const i = b.dataset.escolher;
+      const atualX = form["x" + i].value;
+      const a = await escolherArte({ titulo: "Arte do jogador " + (+i + 1), atual: atualX ? JSON.parse(atualX) : form["a" + i].value.trim() });
+      if (!a) return;
+      form["a" + i].value = a.carta;
+      form["x" + i].value = JSON.stringify(a);
+    }));
     // Ao escolher um jogador cadastrado, sugere o comandante salvo como arte.
     $$("#nomes [name^=j]").forEach((inp) => inp.addEventListener("change", () => {
       const j = porNome(inp.value);
@@ -129,11 +106,12 @@ export async function telaMesa(main, ctx) {
     $("#comecar-mesa").textContent = "Preparando a mesa…";
     const n = +form.n.value;
     const base = Array.from({ length: n }, (_, i) => ({
-      nome: form["j" + i].value.trim(), arte: form["a" + i].value.trim(), cor: form["c" + i].value
+      nome: form["j" + i].value.trim(), arte: form["a" + i].value.trim(), cor: form["c" + i].value,
+      arteEscolhida: form["x" + i].value ? JSON.parse(form["x" + i].value) : null
     }));
     localStorage.setItem(CHAVE_CFG, JSON.stringify({ formato: form.formato.value, n, vida: +form.vida.value,
       modoTempo: form.modoTempo.value, sortear: form.sortear.checked, cmdVida: form.cmdVida.checked, jogadores: base }));
-    const artes = await Promise.all(base.map((b) => arteDaCarta(b.arte)));
+    const artes = await Promise.all(base.map((b) => (b.arteEscolhida?.arte ? b.arteEscolhida.arte : arteDaCarta(b.arte))));
     const vida = +form.vida.value;
     const inicial = form.sortear.checked ? Math.floor(Math.random() * n) : 0;
     const st = {
@@ -142,7 +120,7 @@ export async function telaMesa(main, ctx) {
       inicio: Date.now(), pausadoEm: null, pausaTotal: 0, turno: 1, vez: inicial, inicial, turnoInicio: Date.now(),
       mostrarInicial: form.sortear.checked, monarca: null, iniciativa: null, diaNoite: null, log: [], desfazer: [],
       jogadores: base.map((b, i) => ({
-        nome: b.nome || `Jogador ${i + 1}`, jogadorId: porNome(b.nome)?.id || null, cor: b.cor, arte: artes[i], carta: artes[i] ? b.arte : "",
+        nome: b.nome || `Jogador ${i + 1}`, jogadorId: porNome(b.nome)?.id || null, cor: b.cor, arte: artes[i], carta: artes[i] ? b.arte : "", arteInfo: artes[i] ? b.arteEscolhida : null,
         vida, cont: {}, bencao: false, cmd: {}, parceiro: false, eliminado: false, eliminadoNoTurno: null
       }))
     };
@@ -330,38 +308,28 @@ function jogo(main, ctx, st) {
         salvar(); render();
       }));
     };
-    // Fundo: procura a carta no Scryfall e mostra as artes dela para escolher.
-    let artes = [], buscando = false;
+    // Fundo: mostra a arte atual e abre o seletor completo (carta, edição, número).
     const renderFundo = () => {
-      caixa.innerHTML = `<div class="topo-sobre"><b>🖼️ Fundo de ${esc(j.nome)}</b><button data-fechar>✕</button></div>
-        <form class="busca-arte"><input name="carta" value="${esc(j.carta || "")}" placeholder="Nome da carta" autocomplete="off">
-          <button>Buscar</button></form>
-        <div class="artes">${buscando ? `<p class="suave">Procurando…</p>` : artes.map((a, k) =>
-          `<button class="arte-op ${a.arte === j.arte ? "on" : ""}" data-k="${k}" style="background-image:url('${esc(a.arte)}')" title="${esc(a.set)}"></button>`).join("")}</div>
+      caixa.innerHTML = `<div class="topo-sobre"><b>Fundo de ${esc(j.nome)}</b><button data-fechar aria-label="Fechar">✕</button></div>
+        <div class="fundo-atual" style="${j.arte ? `background-image:url('${esc(j.arte)}')` : `background:${esc(j.cor)}`}"></div>
+        <p class="suave">${j.arte ? esc(legendaDaArte(j.arteInfo || j.carta) || "Arte escolhida") : "Sem arte, só a cor."}</p>
+        <button data-escolher class="largo">Escolher arte e edição</button>
         <div class="linha-fundo">
           <label>Cor <input type="color" data-cor value="${esc(j.cor)}"></label>
           <button data-sem ${j.arte ? "" : "disabled"}>Tirar imagem</button>
         </div>`;
       $("[data-fechar]", caixa).addEventListener("click", () => { caixa.hidden = true; pintarPainel(i); });
-      const f = $(".busca-arte", caixa);
-      ligarSugestoes(f.carta);
-      f.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const nome = f.carta.value.trim(); if (!nome) return;
-        j.carta = nome; buscando = true; renderFundo();
-        artes = await artesDaCarta(nome); buscando = false;
-        if (!artes.length) aviso("Não achei essa carta no Scryfall.", "erro");
-        renderFundo();
+      $("[data-escolher]", caixa).addEventListener("click", async () => {
+        const a = await escolherArte({ titulo: "Arte de " + j.nome, atual: j.arteInfo || j.carta });
+        if (!a) return;
+        j.arte = a.arte; j.carta = a.carta; j.arteInfo = a;
+        salvar(); pintarPainel(i); renderFundo();
       });
-      $$(".arte-op", caixa).forEach((b) => b.addEventListener("click", () => {
-        j.arte = artes[+b.dataset.k].arte; salvar(); pintarPainel(i); renderFundo();
-      }));
       $("[data-cor]", caixa).addEventListener("input", (e) => { j.cor = e.target.value; salvar(); pintarPainel(i); });
-      $("[data-sem]", caixa).addEventListener("click", () => { j.arte = null; salvar(); pintarPainel(i); renderFundo(); });
+      $("[data-sem]", caixa).addEventListener("click", () => { j.arte = null; j.arteInfo = null; salvar(); pintarPainel(i); renderFundo(); });
     };
     render();
     caixa.hidden = false;
-    if (tipo === "fundo" && j.carta && !artes.length) $(".busca-arte", caixa).requestSubmit();
   }
 
   // ---- Turnos ----

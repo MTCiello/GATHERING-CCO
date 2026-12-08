@@ -1,12 +1,13 @@
 // GATHERING CCÓ: roteador e telas.
-import * as D from "./dados.js?v=202612081438";
-import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081438";
-import * as R from "./regras.js?v=202612081438";
-import * as P from "./pareamento.js?v=202612081438";
-import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081438";
-import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081438";
-import { telaMesa, pararMesa, ligarSugestoes } from "./mesa.js?v=202612081438";
-import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081438";
+import * as D from "./dados.js?v=202612081453";
+import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081453";
+import * as R from "./regras.js?v=202612081453";
+import * as P from "./pareamento.js?v=202612081453";
+import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081453";
+import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081453";
+import { escolherArte, urlDaArte, legendaDaArte } from "./arte.js?v=202612081453";
+import { telaMesa, pararMesa } from "./mesa.js?v=202612081453";
+import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081453";
 
 const main = $("#conteudo");
 let jogadores = {}; // id -> jogador
@@ -77,7 +78,7 @@ function marcarAba(h) {
 const CHAVE_CARTOES = "gcco:cartoes";
 const PALETA = [["#FB6900", "Laranja"], ["#F63700", "Vermelho-laranja"], ["#F70B17", "Vermelho"], ["#9A8C29", "Oliva"], ["#E7CBA4", "Areia"],
   ["#00B9BD", "Ciano"], ["#007E80", "Verde-azulado"], ["#004853", "Petróleo"], ["#423431", "Marrom"], ["#111111", "Preto"]];
-const arteScryfall = (carta) => carta ? `url("https://api.scryfall.com/cards/named?format=image&version=art_crop&fuzzy=${encodeURIComponent(carta)}")` : "none";
+const arteScryfall = (v) => { const u = urlDaArte(v); return u ? `url("${u.replace(/"/g, "%22")}")` : "none"; };
 const luminancia = (h) => {
   const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
@@ -179,19 +180,35 @@ async function telaInicio() {
 }
 
 async function personalizarCartao(c) {
+  let fundo = c.fundo, foto = c.foto;
   const espera = dialogo(`Personalizar ${c.f.nome}`, `
-    <p class="suave" style="margin-top:0">Fica salvo só neste aparelho. As cartas vêm do Scryfall.</p>
-    <label>Carta da arte de fundo <input name="fundo" value="${esc(c.fundo)}" autocomplete="off"></label>
-    <label>Carta da foto <input name="foto" value="${esc(c.foto)}" autocomplete="off"></label>
-    <div class="rotulo" style="margin:8px 0">Cor de destaque</div>
+    <p class="suave" style="margin-top:0">Fica salvo só neste aparelho. As artes vêm do Scryfall: escolha a carta, a edição e a impressão.</p>
+    <div class="escolha-arte"><span class="miniatura" data-mini="fundo"></span><div><b>Arte de fundo</b><small data-leg="fundo"></small></div>
+      <button type="button" class="sec mini" data-trocar="fundo">Trocar</button></div>
+    <div class="escolha-arte"><span class="miniatura redonda" data-mini="foto"></span><div><b>Foto</b><small data-leg="foto"></small></div>
+      <button type="button" class="sec mini" data-trocar="foto">Trocar</button></div>
+    <div class="rotulo" style="margin:16px 0 8px">Cor de destaque</div>
     <div class="paleta-cores">${PALETA.map(([cor, nm]) => `<label title="${nm}"><input type="radio" name="cor" value="${cor}" ${cor.toLowerCase() === c.cor.toLowerCase() ? "checked" : ""} aria-label="${nm}"><span style="background:${cor}"></span></label>`).join("")}</div>
     <label class="check" style="margin-top:16px"><input type="checkbox" name="padrao"> Voltar ao padrão</label>`);
-  $$("dialog input[name=fundo], dialog input[name=foto]").forEach(ligarSugestoes);
+  const pintar = () => {
+    for (const [k, v] of [["fundo", fundo], ["foto", foto]]) {
+      $(`dialog [data-mini=${k}]`).style.backgroundImage = arteScryfall(v);
+      $(`dialog [data-leg=${k}]`).textContent = legendaDaArte(v);
+    }
+  };
+  pintar();
+  $$("dialog [data-trocar]").forEach((b) => b.addEventListener("click", async () => {
+    const k = b.dataset.trocar;
+    const a = await escolherArte({ titulo: k === "fundo" ? "Arte de fundo" : "Foto do card", atual: k === "fundo" ? fundo : foto });
+    if (!a) return;
+    if (k === "fundo") fundo = a; else foto = a;
+    pintar();
+  }));
   const v = await espera;
   if (!v) return;
   const pers = lerCartoes();
   if (v.padrao) delete pers[c.fk];
-  else pers[c.fk] = { fundo: v.fundo.trim() || c.f.fundo, foto: v.foto.trim() || c.f.foto, cor: v.cor || c.f.cor };
+  else pers[c.fk] = { fundo, foto, cor: v.cor || c.f.cor };
   localStorage.setItem(CHAVE_CARTOES, JSON.stringify(pers));
   rotear();
 }
