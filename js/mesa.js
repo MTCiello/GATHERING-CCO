@@ -2,10 +2,10 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081839";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081839";
-import { rolarDado, jogarMoeda, iconeDado } from "./rolagem.js?v=202612081839";
-import { FORMATOS } from "./formatos.js?v=202612081839";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081844";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081844";
+import { rolarDado, jogarMoeda, iconeDado } from "./rolagem.js?v=202612081844";
+import { FORMATOS } from "./formatos.js?v=202612081844";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -206,9 +206,13 @@ function jogo(main, ctx, st) {
       const x = 2 * (c - 1) + span, y = 2 * r - 1; // centro do lugar, em meias-células
       return { k, o, eu: k === i, x: x * cos + y * sen, y: -x * sen + y * cos };
     });
-    const xs = [...new Set(pts.map((q) => q.x))].sort((a, b) => a - b), ys = [...new Set(pts.map((q) => q.y))].sort((a, b) => a - b);
-    pts.forEach((q) => { q.c = xs.indexOf(q.x) + 1; q.r = ys.indexOf(q.y) + 1; });
-    return (cacheAss[i] = { itens: pts, estilo: `grid-template-columns:repeat(${xs.length},auto);grid-template-rows:repeat(${ys.length},auto)` });
+    // Linhas compactas: cada linha divide a largura igualmente, sem buracos (mesas ímpares ficam alinhadas).
+    const ys = [...new Set(pts.map((q) => q.y))].sort((a, b) => a - b);
+    const linhas = ys.map((y) => pts.filter((q) => q.y === y).sort((a, b) => a.x - b.x));
+    const mmc = (a, b) => { const g = (x, y) => (y ? g(y, x % y) : x); return a * b / g(a, b); };
+    const C = linhas.reduce((m, l) => mmc(m, l.length), 1), maior = Math.max(...linhas.map((l) => l.length));
+    linhas.forEach((l, r) => l.forEach((q, k) => { const span = C / l.length; q.r = r + 1; q.c = `${k * span + 1} / span ${span}`; }));
+    return (cacheAss[i] = { itens: pts, maior, estilo: `grid-template-columns:repeat(${C},minmax(0,1fr));grid-template-rows:repeat(${ys.length},minmax(0,1fr));--maior:${maior}` });
   }
   function pintarPainel(i) {
     const j = st.jogadores[i];
@@ -240,7 +244,7 @@ function jogo(main, ctx, st) {
           const fatia = (kk, rot) => { const v = j.cmd[kk] || 0; const on = eu ? m == null : m === kk;
             return `<button class="mini ${on ? "on" : ""} ${v >= 15 ? "perigo" : ""}" data-fonte="${eu ? "" : kk}" style="${fundo}"
               aria-label="${eu ? "Voltar para a vida" : "Dano de comandante de " + esc(o.nome) + rot}"><span>${eu ? "eu" : v}</span></button>`; };
-          return `<div class="lugar" style="grid-area:${r} / ${c}">${fatia(String(k), "")}${!eu && o.parceiro ? fatia(k + "b", " (parceiro)") : ""}</div>`;
+          return `<div class="lugar" style="grid-row:${r};grid-column:${c}">${fatia(String(k), "")}${!eu && o.parceiro ? fatia(k + "b", " (parceiro)") : ""}</div>`;
         }).join("")}</div>
         <div class="chips">${chips.join("")}</div>`;
     $(".info", p).classList.toggle("eliminado", j.eliminado);
@@ -455,7 +459,7 @@ function jogo(main, ctx, st) {
           return eu ? `<div class="q-cmd eu" style="${bg}"><b>eu</b></div>`
             : `<button class="q-cmd ${v >= 21 ? "morte" : v >= 15 ? "perigo" : ""}" data-qc="${kk}" style="${bg}" aria-label="Dano de ${esc(o.nome)}${p ? " (parceiro)" : ""}: ${v}. Toque soma, segure tira">
               <b>${v}</b><small>${esc(o.nome)}${p ? " · P" : ""}</small></button>`; };
-        return `<div class="q-lugar" style="grid-area:${r} / ${c}">${um(String(k), false)}${!eu && o.parceiro ? um(k + "b", true) : ""}</div>`;
+        return `<div class="q-lugar" style="grid-row:${r};grid-column:${c}">${um(String(k), false)}${!eu && o.parceiro ? um(k + "b", true) : ""}</div>`;
       };
       const marca = ([k, nm]) => {
         const v = valorMarca(k);
@@ -464,7 +468,7 @@ function jogo(main, ctx, st) {
       };
       const corpo = aba === "cont" ? `
         <div class="jp-duas">
-          <div class="jp-mapa" style="${ass.estilo.replaceAll("auto", "minmax(0,1fr)")}">${ass.itens.map(quadro).join("")}</div>
+          <div class="jp-mapa" style="${ass.estilo}">${ass.itens.map(quadro).join("")}</div>
           <div class="jp-cont">${MARCAS.map(marca).join("")}</div>
         </div>
         <p class="jp-dica">Toque soma · Segure tira${st.cmdVida ? " · Dano de comandante sai da vida" : ""}</p>` : `

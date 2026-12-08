@@ -1,6 +1,6 @@
 // Camada de dados. Com o Firebase configurado usa Firestore e login Google.
 // Sem configuração, roda em "modo demonstração": tudo fica no navegador (localStorage) e você é admin.
-import { firebaseConfig } from "./firebase-config.js?v=202612081839";
+import { firebaseConfig } from "./firebase-config.js?v=202612081844";
 
 const SDK = "https://www.gstatic.com/firebasejs/13.4.0";
 export const modoDemo = !firebaseConfig.apiKey || firebaseConfig.apiKey === "COLE_AQUI";

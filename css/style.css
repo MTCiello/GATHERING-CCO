@@ -793,6 +793,27 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 @media (prefers-reduced-motion: no-preference) { .d3-res-gl { animation: d3-sobe .3s cubic-bezier(.34,1.56,.64,1); } }
 @keyframes d3-sobe { from { opacity: 0; transform: translate(-50%, 16px) scale(.9); } }
 
+/* ---------- Mesa de 2 a 6: tamanhos pelo espaço real de cada painel ---------- */
+/* --fw/--fh = largura e altura do painel do ponto de vista de quem senta ali */
+.rot.g0, .rot.g180 { --fw: 100cqw; --fh: 100cqh; }
+.rot.g90, .rot.gm90 { --fw: 100cqh; --fh: 100cqw; }
+.mesa-jogo .rot .info { padding: clamp(6px, 3cqmin, 14px) clamp(36px, 14%, 72px) !important; gap: clamp(2px, 1.2cqmin, 8px); }
+.mesa-jogo .rot .vida { font-size: clamp(2.2rem, min(calc(var(--fh) * .3), calc(var(--fw) * .26)), 9rem); }
+.mesa-jogo .rot .nomej { min-height: clamp(30px, calc(var(--fh) * .14), 40px); font-size: clamp(.75rem, calc(var(--fh) * .06), 1.1rem); max-width: 100%; }
+.mesa-jogo .rot .minis { --mw: clamp(26px, min(calc(var(--fh) * .13), calc(var(--fw) * .1)), 46px); width: calc(var(--mw) * var(--maior) + 3px * (var(--maior) - 1) + 8px); max-width: 100%; }
+.mesa-jogo .rot .lugar { min-width: 0; }
+.mesa-jogo .rot .lugar .mini { flex: 1 1 0; width: auto; min-width: 0; height: calc(var(--mw) * .78); }
+.mesa-jogo .rot .lugar .mini + .mini { width: auto; flex: .7 1 0; }
+.mesa-jogo .rot .mini span { font-size: clamp(.65rem, calc(var(--mw) * .36), .95rem); }
+.mesa-jogo .rot .chips { max-height: 2.4em; overflow: hidden; }
+/* Painel pequeno (5 e 6 na tela deitada ou em pé): o nome some do meio e fica a vida e o mapa */
+@container (max-height: 150px) { .mesa-jogo .rot.g0 .chips, .mesa-jogo .rot.g180 .chips { display: none; } }
+@container (max-width: 150px) { .mesa-jogo .rot.g90 .chips, .mesa-jogo .rot.gm90 .chips { display: none; } }
+/* Cartão do jogador: mapa sempre em grade cheia, lugares do mesmo tamanho */
+.mesa-jogo .jp-mapa { grid-auto-rows: minmax(0, 1fr); }
+.mesa-jogo .q-lugar .q-cmd { min-width: 0; }
+.mesa-jogo .q-cmd small { font-size: clamp(.55rem, 10cqmin, .8rem); }
+
 /* ---------- Início fixo: só os cards se movem (Google Carteira) ---------- */
 body.no-inicio { overflow: hidden; overscroll-behavior: none; }
 body.no-inicio main { padding-bottom: 0; }
