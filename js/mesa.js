@@ -2,9 +2,9 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081809";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081809";
-import { FORMATOS } from "./formatos.js?v=202612081809";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081816";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081816";
+import { FORMATOS } from "./formatos.js?v=202612081816";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -463,10 +463,10 @@ function jogo(main, ctx, st) {
       };
       const corpo = aba === "cont" ? `
         <div class="jp-duas">
-          <div class="jp-mapa" style="${ass.estilo}">${ass.itens.map(quadro).join("")}</div>
+          <div class="jp-mapa" style="${ass.estilo.replaceAll("auto", "minmax(0,1fr)")}">${ass.itens.map(quadro).join("")}</div>
           <div class="jp-cont">${MARCAS.map(marca).join("")}</div>
         </div>
-        <p class="jp-dica">Toque para somar. Segure para tirar.${st.cmdVida ? " Dano de comandante também sai da vida." : ""}</p>` : `
+        <p class="jp-dica">Toque soma · Segure tira${st.cmdVida ? " · Dano de comandante sai da vida" : ""}</p>` : `
         <div class="jp-jog">
           <div class="jp-arte-g" style="${j.arte ? `background-image:url('${esc(j.arte)}')` : `background:${esc(j.cor)}`}">
             <button class="jp-btn" data-jarte>${svg("arte")}<span>${j.arte ? "Trocar arte" : "Escolher arte"}</span></button>
@@ -481,7 +481,7 @@ function jogo(main, ctx, st) {
             <p class="jp-vida">Vida <b>${j.vida}</b></p>
           </div>
         </div>`;
-      fundo.innerHTML = `<div class="jp g${giro < 0 ? "m" + -giro : giro}" role="dialog" aria-label="${esc(j.nome)}">
+      const entra = fundo.hidden; fundo.innerHTML = `<div class="jp g${giro < 0 ? "m" + -giro : giro}${entra ? " entra" : ""}" role="dialog" aria-label="${esc(j.nome)}">
         <div class="jp-topo">
           <div class="jp-abas" role="tablist"><button role="tab" data-jaba="jog" aria-selected="${aba === "jog"}">Jogador</button><button role="tab" data-jaba="cont" aria-selected="${aba === "cont"}">Contadores</button></div>
           <button class="jp-x" data-jfechar aria-label="Fechar">${svg("fechar")}</button>

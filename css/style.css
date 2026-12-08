@@ -550,7 +550,7 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .jp.g90, .jp.gm90 { width: min(90vh, 600px); max-height: 92vw; }
 .jp.g90 { transform: translate(-50%, -50%) rotate(90deg); }
 .jp.gm90 { transform: translate(-50%, -50%) rotate(-90deg); }
-@media (prefers-reduced-motion: no-preference) { .jp { animation: jp-entra .22s cubic-bezier(.34,1.56,.64,1); } }
+@media (prefers-reduced-motion: no-preference) { .jp.entra { animation: jp-entra .22s cubic-bezier(.34,1.56,.64,1); } }
 @keyframes jp-entra { from { opacity: 0; scale: .9; } }
 .jp-topo { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .jp-abas { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: #e4d8c8; border-radius: 14px; }
@@ -692,6 +692,39 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .jp-vida b { font-family: var(--mono); font-size: 1.3rem; color: #111; font-weight: 500; }
 .jp.g0 .jp-duas, .jp.g180 .jp-duas { grid-template-columns: 1fr; }
 @media (orientation: landscape) { .jp.g0 .jp-duas, .jp.g180 .jp-duas { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); } }
+
+/* Cartão do jogador com tamanho fixo: mapa de dano e marcadores preenchem cada metade, sem sobras */
+.mesa-jogo .jp { display: flex; flex-direction: column; overflow: hidden; max-height: none; padding: 12px; gap: 10px; }
+.mesa-jogo .jp.g90, .mesa-jogo .jp.gm90 { width: min(94vh, 760px); height: min(92vw, 440px); }
+.mesa-jogo .jp.g0, .mesa-jogo .jp.g180 { width: min(94vw, 520px); height: min(86vh, 760px); }
+@media (orientation: landscape) { .mesa-jogo .jp.g0, .mesa-jogo .jp.g180 { width: min(94vw, 760px); height: min(92vh, 440px); } }
+.mesa-jogo .jp-topo { margin: 0; flex: none; }
+.mesa-jogo .jp-duas { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.mesa-jogo .jp.g0 .jp-duas, .mesa-jogo .jp.g180 .jp-duas { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1.2fr); }
+@media (orientation: landscape) { .mesa-jogo .jp.g0 .jp-duas, .mesa-jogo .jp.g180 .jp-duas { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); } }
+/* Mapa: cada lugar ocupa sua célula inteira */
+.mesa-jogo .jp-mapa { min-height: 0; display: grid; gap: 8px; justify-content: stretch; align-content: stretch; }
+.mesa-jogo .q-lugar { display: flex; gap: 4px; min-width: 0; min-height: 0; }
+.mesa-jogo .q-cmd { container-type: size; flex: 1 1 0; width: auto; height: auto; min-width: 0; min-height: 0; aspect-ratio: auto; border-radius: 14px; }
+.mesa-jogo .q-lugar .q-cmd + .q-cmd { width: auto; flex: .7 1 0; }
+.mesa-jogo .q-cmd b { font-size: clamp(1.4rem, 46cqmin, 4.5rem); font-weight: 500; }
+.mesa-jogo .q-cmd small { position: absolute; left: 6px; right: 6px; bottom: 6px; max-width: none; text-align: center; font-size: clamp(.6rem, 11cqmin, .8rem); }
+.mesa-jogo .q-cmd.eu b { font-size: clamp(1.1rem, 30cqmin, 2.6rem); }
+/* Marcadores: grade 3 x 4 que ocupa a metade inteira */
+.mesa-jogo .jp-cont { min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.mesa-jogo .q-cont { container-type: size; min-height: 0; height: auto; padding: 4px; gap: 2px; border-radius: 12px; }
+.mesa-jogo .q-cont svg { width: clamp(16px, 34cqmin, 30px); height: clamp(16px, 34cqmin, 30px); }
+.mesa-jogo .q-cont small { font-size: clamp(.6rem, 15cqmin, .8rem); white-space: nowrap; }
+.mesa-jogo .q-cont b { font-size: clamp(.8rem, 22cqmin, 1.1rem); }
+.mesa-jogo .q-cont b.txt { position: absolute; top: 4px; right: 6px; font-size: .6rem; }
+.mesa-jogo .jp-dica { flex: none; margin: 0; font-size: .75rem; line-height: 1.2; text-align: center; color: #5e5850; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Aba Jogador no mesmo tamanho */
+.mesa-jogo .jp-jog { flex: 1; min-height: 0; }
+.mesa-jogo .jp-campos { justify-content: center; gap: 16px; }
+.mesa-jogo .jp-linha > * { flex: 1; justify-content: center; }
+.mesa-jogo .jp-arte-g { min-height: 0; }
+.mesa-jogo .jp.g0 .jp-jog, .mesa-jogo .jp.g180 .jp-jog { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+@media (orientation: landscape) { .mesa-jogo .jp.g0 .jp-jog, .mesa-jogo .jp.g180 .jp-jog { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: none; } }
 
 /* ---------- Início fixo: só os cards se movem (Google Carteira) ---------- */
 body.no-inicio { overflow: hidden; overscroll-behavior: none; }
