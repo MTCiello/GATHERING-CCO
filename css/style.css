@@ -592,3 +592,8 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .jp.g90 .jp-grade.q5 .q-cmd, .jp.gm90 .jp-grade.q5 .q-cmd, .jp.g90 .jp-grade.q6 .q-cmd, .jp.gm90 .jp-grade.q6 .q-cmd { aspect-ratio: 2 / 1; }
 .jp.g90 .jp-dica, .jp.gm90 .jp-dica { font-size: .75rem; margin: 8px 0 0; }
 .jp.g90 .jp-check, .jp.gm90 .jp-check { margin: 0; font-size: .85rem; }
+/* Janelas sempre por cima do relógio central */
+.mesa-jogo .folha { z-index: 50; }
+.mesa-jogo .sorteio { z-index: 50; }
+.mesa-jogo .painel:has(.sobre:not([hidden])) { z-index: 30; }
+.mesa-jogo .sorteio > div { background: #111111; }
