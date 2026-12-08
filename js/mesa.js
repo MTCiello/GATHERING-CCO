@@ -2,10 +2,10 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081900";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081900";
-import { rolarDado, jogarMoeda, iconeDado } from "./rolagem.js?v=202612081900";
-import { FORMATOS } from "./formatos.js?v=202612081900";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081916";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081916";
+import { rolarDado, jogarMoeda, iconeDado } from "./rolagem.js?v=202612081916";
+import { FORMATOS } from "./formatos.js?v=202612081916";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -495,7 +495,7 @@ function jogo(main, ctx, st) {
   }
   const rolar = (lados) => 1 + Math.floor(Math.random() * lados);
   // 3D de verdade (Three.js + física), carregado só na primeira rolagem. Sem WebGL, usa o desenho simples.
-  const carregarReal = () => import("./dado-real.js?v=20261208c");
+  const carregarReal = () => import("./dado-real.js?v=20261208d");
   const resultado = (palco, rot, txt) => { palco.insertAdjacentHTML("beforeend", `<div class="d3-res d3-res-gl"><span>${rot}</span><b>${txt}</b></div>`); navigator.vibrate?.(20); };
   async function dadoReal(palco, d) {
     try {
@@ -505,7 +505,7 @@ function jogo(main, ctx, st) {
       const valor = await m.jogarDado(palco, d, ctl);
       if (ctl.cancelado) return valor;
       resultado(palco, `d${d}`, valor); return valor;
-    } catch { palco.innerHTML = ""; return rolarDado(palco, d, rolar(d)); }
+    } catch (e) { console.warn("dado 3D:", e); palco.innerHTML = ""; return rolarDado(palco, d, rolar(d)); }
   }
   async function moedaReal(palco) {
     try {
@@ -516,7 +516,7 @@ function jogo(main, ctx, st) {
       const valor = await m.jogarMoeda(palco, galo, ctl);
       if (ctl.cancelado) return valor;
       resultado(palco, "Moeda", valor ? "Cara" : "Coroa"); return valor;
-    } catch { palco.innerHTML = ""; return jogarMoeda(palco, Math.random() < 0.5); }
+    } catch (e) { console.warn("moeda 3D:", e); palco.innerHTML = ""; return jogarMoeda(palco, Math.random() < 0.5); }
   }
   // Dado ou moeda em 3D no centro da tela. Toque fecha; some sozinho alguns segundos depois do resultado.
   function rolagem(animar) {

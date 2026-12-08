@@ -1,79 +1,105 @@
 // Fonte dos dados 3D com WebGL (Three.js) e física (cannon-es).
 // Gera js/dado-real.js com: sh tools/dado-real/montar.sh
-// Os dados são jogados de verdade: batem no chão e nas paredes da tela e o resultado é a face que para virada para cima.
+// A jogada é simulada antes (fisica.js) e depois tocada quadro a quadro: lisa em qualquer aparelho, curta e sempre no meio da tela.
+// O resultado é a face que parou virada para cima (no d4, o número do vértice de cima). No fim a câmera chega perto do dado.
 import {
-  WebGLRenderer, NeutralToneMapping, Scene, PerspectiveCamera, DirectionalLight, HemisphereLight, PMREMGenerator, Mesh, PlaneGeometry, ShadowMaterial,
-  BufferGeometry, Float32BufferAttribute, MeshPhysicalMaterial, CanvasTexture, SRGBColorSpace, ACESFilmicToneMapping, PCFShadowMap,
-  Vector3, Quaternion, CylinderGeometry, MeshStandardMaterial
+  WebGLRenderer, NeutralToneMapping, Scene, PerspectiveCamera, DirectionalLight, HemisphereLight, PMREMGenerator, Mesh, PlaneGeometry,
+  MeshBasicMaterial, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, CanvasTexture, SRGBColorSpace,
+  Vector3, Quaternion, CylinderGeometry
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { World, Body, Plane, Vec3, ConvexPolyhedron, Cylinder, Material, ContactMaterial, Quaternion as CQ } from "cannon-es";
+import { jogada, formaDado, formaMoeda, FPS } from "./fisica.js";
 import { poliedro } from "../../js/rolagem.js";
 
-const CREME = "#f3ece2", TINTA = "#1d1d1b", LARANJA = "#FB6900";
+const CREME = "#efe6d8", TINTA = "#1d1d1b", LARANJA = "#FB6900";
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cruz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const esc = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a) => { const n = Math.hypot(...a); return a.map((v) => v / n); };
+const Y = new Vector3(0, 1, 0);
+
+// ---------- Números: faces opostas somam N+1, como num dado de verdade ----------
+function numerar(P, lados) {
+  if (lados === 4) return P.vs.map((_, i) => i + 1);
+  const rot = new Array(P.fs.length).fill(0), feitas = new Set();
+  let k = 1;
+  P.fs.forEach((f, i) => {
+    if (feitas.has(i)) return;
+    const o = P.fs.findIndex((g, j) => j !== i && esc(g.n, f.n) < -0.999);
+    rot[i] = k; feitas.add(i);
+    if (o >= 0) { rot[o] = lados + 1 - k; feitas.add(o); }
+    k++;
+  });
+  return rot;
+}
 
 // ---------- Textura: uma célula por face, com o número gravado ----------
 const CEL = 256;
-function atlas(lados, rotulos) {
-  const fs = poliedro(lados).fs, cols = Math.ceil(Math.sqrt(fs.length + 1)), linhas = Math.ceil((fs.length + 1) / cols);
+function atlas(P, lados, rotulos) {
+  const fs = P.fs, cols = Math.ceil(Math.sqrt(fs.length + 1)), linhas = Math.ceil((fs.length + 1) / cols);
   const cv = document.createElement("canvas"); cv.width = cols * CEL; cv.height = linhas * CEL;
   const g = cv.getContext("2d");
   g.fillStyle = CREME; g.fillRect(0, 0, cv.width, cv.height);
   // Leve granulado, para a resina não parecer plástico liso.
   const img = g.getImageData(0, 0, cv.width, cv.height);
-  for (let k = 0; k < img.data.length; k += 4) { const r = (Math.random() - .5) * 10; img.data[k] += r; img.data[k + 1] += r; img.data[k + 2] += r; }
+  for (let k = 0; k < img.data.length; k += 4) { const r = (Math.random() - .5) * 8; img.data[k] += r; img.data[k + 1] += r; img.data[k + 2] += r; }
   g.putImageData(img, 0, 0);
-  const tam = { 4: .2, 6: .5, 8: .36, 10: .3, 12: .34, 20: .3 }[lados] * CEL;
+  // Mapa de relevo à parte: branco = alto, número = baixo (gravado).
+  const bv = document.createElement("canvas"); bv.width = cv.width; bv.height = cv.height;
+  const b = bv.getContext("2d"); b.fillStyle = "#fff"; b.fillRect(0, 0, bv.width, bv.height);
+  const tam = { 4: .24, 6: .56, 8: .42, 10: .36, 12: .4, 20: .34 }[lados] * CEL;
   const escrever = (txt, x, y, ang, t) => {
-    g.save(); g.translate(x, y); g.rotate(ang);
-    g.font = `800 ${t}px Manrope, system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
-    // Gravado: sombra clara embaixo e escura em cima.
-    g.fillStyle = "rgba(255,255,255,.6)"; g.fillText(txt, 0, t * .03);
-    g.fillStyle = TINTA; g.fillText(txt, 0, 0);
-    if ((txt === "6" || txt === "9") && lados >= 8) g.fillRect(-t * .22, t * .42, t * .44, t * .07);
-    g.restore();
+    for (const [ctx, cor, borra] of [[g, TINTA, 0], [b, "#000", 2]]) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+      ctx.font = `800 ${t}px Manrope, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.filter = borra ? `blur(${borra}px)` : "none";
+      ctx.fillStyle = cor; ctx.fillText(txt, 0, 0);
+      if ((txt === "6" || txt === "9") && lados >= 6 && lados !== 6) ctx.fillRect(-t * .2, t * .4, t * .4, t * .07);
+      ctx.restore();
+    }
   };
   fs.forEach((f, i) => {
     const cx = (i % cols + .5) * CEL, cy = (Math.floor(i / cols) + .5) * CEL;
     if (lados === 4) {
-      // d4: três números por face, um em cada canto; vale o do vértice de cima.
+      // d4: um número em cada canto da face, de pé apontando para o canto; vale o do vértice de cima.
       f.v.forEach((vi, k) => {
         const a = f.cantos2d[k];
-        escrever(String(rotulos[vi]), cx + a[0] * CEL * .27, cy - a[1] * CEL * .27, Math.atan2(a[0], a[1]), tam);
+        escrever(String(rotulos[vi]), cx + a[0] * CEL * .25, cy - a[1] * CEL * .25, Math.atan2(a[0], a[1]), tam);
       });
     } else escrever(String(rotulos[i]), cx, cy, 0, tam);
   });
-  const tx = new CanvasTexture(cv); tx.colorSpace = SRGBColorSpace; tx.anisotropy = 4;
-  return { tx, cols, linhas, livre: fs.length };
+  const tx = new CanvasTexture(cv); tx.colorSpace = SRGBColorSpace; tx.anisotropy = 8;
+  const rel = new CanvasTexture(bv); rel.anisotropy = 8;
+  return { tx, rel };
 }
 
 // ---------- Geometria com bordas chanfradas (parecem arredondadas) ----------
-function geometria(lados, tamanho) {
-  const P = poliedro(lados), { vs, fs } = P;
-  const corte = { 4: .12, 6: .1, 8: .1, 10: .09, 12: .08, 20: .08 }[lados];
+function geometria(P, lados, tamanho) {
+  const { vs, fs } = P;
+  const corte = { 4: .1, 6: .12, 8: .1, 10: .09, 12: .08, 20: .08 }[lados];
   const pos = [], nor = [], uv = [];
   // Base 2D de cada face, com o "cima" do número.
   fs.forEach((f) => {
-    const n = f.n, up = unit(sub(f.up, f.c)), dir = cruz(up, n);
+    const n = f.n, up0 = sub(f.up, f.c);
+    const up = unit(sub(up0, n.map((x) => x * esc(up0, n)))), dir = cruz(up, n);
     const raio = Math.max(...f.v.map((i) => Math.hypot(...sub(vs[i], f.c))));
     f.base = { up, dir, raio };
-    f.cantos2d = f.v.map((i) => { const d = sub(vs[i], f.c); return [esc(d, dir) / raio, esc(d, up) / raio].map((x) => x); });
+    f.cantos2d = f.v.map((i) => { const d = sub(vs[i], f.c); return [esc(d, dir) / raio, esc(d, up) / raio]; });
   });
   const cv = (i, f) => vs[i].map((x, k) => (x + (f.c[k] - x) * corte) * tamanho);
-  const A = { cols: Math.ceil(Math.sqrt(fs.length + 1)) }; A.linhas = Math.ceil((fs.length + 1) / A.cols);
-  const uvCel = (i, d2) => { const c = i % A.cols, l = Math.floor(i / A.cols);
-    return [(c + .5 + d2[0] * .46) / A.cols, 1 - (l + .5 - d2[1] * .46) / A.linhas]; };
+  const cols = Math.ceil(Math.sqrt(fs.length + 1)), linhas = Math.ceil((fs.length + 1) / cols);
+  const uvCel = (i, d2) => { const c = i % cols, l = Math.floor(i / cols);
+    return [(c + .5 + d2[0] * .47) / cols, 1 - (l + .5 - d2[1] * .47) / linhas]; };
   const uvLivre = uvCel(fs.length, [0, 0]);
-  const tri = (a, b, c, na, nb, nc, ua, ub, uc) => { pos.push(...a, ...b, ...c); nor.push(...na, ...nb, ...nc); uv.push(...ua, ...ub, ...uc); };
+  const tri = (a, b, c, na, nb, nc, ua, ub, uc) => {
+    // Sempre virado para fora.
+    if (esc(cruz(sub(b, a), sub(c, a)), [a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]]) < 0) { [b, c] = [c, b]; [nb, nc] = [nc, nb]; [ub, uc] = [uc, ub]; }
+    pos.push(...a, ...b, ...c); nor.push(...na, ...nb, ...nc); uv.push(...ua, ...ub, ...uc);
+  };
   // Faces
   fs.forEach((f, fi) => {
-    const pts = f.v.map((i) => cv(i, f));
-    const c = f.c.map((x) => x * tamanho);
-    const u2 = (p) => { const d = sub(p, c); return [esc(d, f.base.dir) / (f.base.raio * tamanho), esc(d, f.base.up) / (f.base.raio * tamanho)]; };
+    const pts = f.v.map((i) => cv(i, f)), c = f.c.map((x) => x * tamanho), r = f.base.raio * tamanho;
+    const u2 = (p) => { const d = sub(p, c); return [esc(d, f.base.dir) / r, esc(d, f.base.up) / r]; };
     for (let k = 0; k < pts.length; k++) {
       const a = pts[k], b = pts[(k + 1) % pts.length];
       tri(c, a, b, f.n, f.n, f.n, uvCel(fi, [0, 0]), uvCel(fi, u2(a)), uvCel(fi, u2(b)));
@@ -89,119 +115,114 @@ function geometria(lados, tamanho) {
     tri(a1, a2, b2, f.n, g.n, g.n, uvLivre, uvLivre, uvLivre);
     tri(a1, b2, b1, f.n, g.n, f.n, uvLivre, uvLivre, uvLivre);
   }));
-  // Cantos: pequeno polígono no encontro das faces.
+  // Cantos: leque no encontro das faces, fechando o buraco entre as tiras.
   vs.forEach((v, vi) => {
     const em = fs.filter((f) => f.v.includes(vi));
-    const vn = unit(v);
-    const w = unit(cruz(vn, [0.3, 0.7, 0.1])), w2 = cruz(vn, w);
-    const ps = em.map((f) => ({ p: cv(vi, f), n: f.n })).sort((x, y) => { const dx = sub(x.p, v.map((q) => q * tamanho)), dy = sub(y.p, v.map((q) => q * tamanho));
-      return Math.atan2(esc(dx, w2), esc(dx, w)) - Math.atan2(esc(dy, w2), esc(dy, w)); });
-    const cc = v.map((q) => q * tamanho * (1 - corte * .55));
-    for (let k = 0; k < ps.length; k++) { const a = ps[k], b = ps[(k + 1) % ps.length]; tri(cc, b.p, a.p, vn, b.n, a.n, uvLivre, uvLivre, uvLivre); }
+    const vn = unit(v), w = unit(cruz(vn, Math.abs(vn[1]) < .9 ? [0, 1, 0] : [1, 0, 0])), w2 = cruz(vn, w);
+    const ps = em.map((f) => ({ p: cv(vi, f), n: f.n }));
+    const ang = (p) => { const d = sub(p, v.map((q) => q * tamanho)); return Math.atan2(esc(d, w2), esc(d, w)); };
+    ps.sort((x, y) => ang(x.p) - ang(y.p));
+    const cc = media(ps.map((x) => x.p));
+    for (let k = 0; k < ps.length; k++) { const a = ps[k], b = ps[(k + 1) % ps.length]; tri(cc, a.p, b.p, vn, a.n, b.n, uvLivre, uvLivre, uvLivre); }
   });
-  // Garante que todos os triângulos ficam virados para fora.
-  for (let k = 0; k < pos.length; k += 9) {
-    const a = pos.slice(k, k + 3), b = pos.slice(k + 3, k + 6), c = pos.slice(k + 6, k + 9);
-    if (esc(cruz(sub(b, a), sub(c, a)), [a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]]) < 0) {
-      for (const arr of [pos, nor]) for (let j = 0; j < 3; j++) { const t = arr[k + 3 + j]; arr[k + 3 + j] = arr[k + 6 + j]; arr[k + 6 + j] = t; }
-      const ku = (k / 9) * 6; for (let j = 0; j < 2; j++) { const t = uv[ku + 2 + j]; uv[ku + 2 + j] = uv[ku + 4 + j]; uv[ku + 4 + j] = t; }
-    }
-  }
   const geo = new BufferGeometry();
   geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
   geo.setAttribute("normal", new Float32BufferAttribute(nor, 3));
   geo.setAttribute("uv", new Float32BufferAttribute(uv, 2));
-  return { geo, P };
+  return geo;
 }
-
-function corpoFisico(P, tamanho) {
-  const vs = P.vs.map((v) => new Vec3(v[0] * tamanho, v[1] * tamanho, v[2] * tamanho));
-  return new ConvexPolyhedron({ vertices: vs, faces: P.fs.map((f) => f.v) });
-}
+const media = (pts) => [0, 1, 2].map((k) => pts.reduce((s, p) => s + p[k], 0) / pts.length);
 
 // ---------- Cena ----------
+function sombraTex() {
+  const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, "rgba(0,0,0,.55)"); gr.addColorStop(.45, "rgba(0,0,0,.3)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return new CanvasTexture(c);
+}
 function cena(palco) {
-  const W = innerWidth, H = innerHeight;
+  const W = palco.clientWidth || innerWidth, H = palco.clientHeight || innerHeight;
   const tela = document.createElement("canvas"); tela.className = "d3-gl";
   palco.prepend(tela);
-  const r = new WebGLRenderer({ canvas: tela, antialias: true, alpha: true });
-  r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); r.setSize(W, H);
-  r.toneMapping = NeutralToneMapping; r.toneMappingExposure = 0.95;
-  r.shadowMap.enabled = true; r.shadowMap.type = PCFShadowMap;
+  const r = new WebGLRenderer({ canvas: tela, antialias: true, alpha: true, powerPreference: "high-performance" });
+  r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); r.setSize(W, H, false);
+  r.toneMapping = NeutralToneMapping; r.toneMappingExposure = 1;
   const s = new Scene();
   const pm = new PMREMGenerator(r); s.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-  const cam = new PerspectiveCamera(34, W / H, 0.1, 100);
-  cam.position.set(0, 15, 4.5); cam.lookAt(0, 0, 0.4);
-  s.add(new HemisphereLight(0xffffff, 0x444444, 0.6));
-  const sol = new DirectionalLight(0xffffff, 2.2); sol.position.set(-5, 14, 6); sol.castShadow = true;
-  sol.shadow.mapSize.set(1024, 1024); Object.assign(sol.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10 }); sol.shadow.radius = 4;
-  s.add(sol);
-  const chao = new Mesh(new PlaneGeometry(60, 60), new ShadowMaterial({ opacity: 0.35 }));
-  chao.rotation.x = -Math.PI / 2; chao.receiveShadow = true; s.add(chao);
-  // Área visível no chão: as paredes da física ficam na borda da tela.
+  const cam = new PerspectiveCamera(32, W / H, 0.1, 100);
+  cam.position.set(0, 17, 3.4); cam.lookAt(0, 0, 0.35);
+  s.add(new HemisphereLight(0xfff6ea, 0x3a3430, 0.9));
+  const sol = new DirectionalLight(0xffffff, 2.4); sol.position.set(-4, 10, 6); s.add(sol);
+  const contra = new DirectionalLight(0xffe2c4, 0.7); contra.position.set(5, 6, -6); s.add(contra);
+  // Área visível no chão: as paredes da física ficam um pouco para dentro da borda da tela.
   const meiaV = Math.tan((cam.fov * Math.PI / 180) / 2) * cam.position.length();
-  const lim = { x: meiaV * cam.aspect * 0.86, z: meiaV * 0.78 };
-  const mundo = new World({ gravity: new Vec3(0, -38, 0), allowSleep: true });
-  const matDado = new Material("dado"), matChao = new Material("chao");
-  mundo.addContactMaterial(new ContactMaterial(matDado, matChao, { friction: 0.28, restitution: 0.42 }));
-  const parede = (n, d) => { const b = new Body({ mass: 0, material: matChao, shape: new Plane() });
-    b.quaternion.setFromVectors(new Vec3(0, 0, 1), n); b.position.set(-n.x * d, -n.y * d, -n.z * d); mundo.addBody(b); };
-  parede(new Vec3(0, 1, 0), 0); parede(new Vec3(1, 0, 0), lim.x); parede(new Vec3(-1, 0, 0), lim.x); parede(new Vec3(0, 0, 1), lim.z); parede(new Vec3(0, 0, -1), lim.z);
-  parede(new Vec3(0, -1, 0), -14);
-  return { r, s, cam, mundo, matDado, lim, pm };
+  const lim = { x: meiaV * cam.aspect * 0.86, z: meiaV * 0.8, teto: 11 };
+  // Tamanho do dado conforme a tela (menor em celular em pé).
+  const T = Math.max(0.62, Math.min(1.1, Math.min(lim.x, lim.z) * 0.3));
+  const sombra = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: sombraTex(), transparent: true, depthWrite: false }));
+  sombra.rotation.x = -Math.PI / 2; sombra.position.y = 0.01; s.add(sombra);
+  return { r, s, cam, lim, pm, T, sombra, W, H };
 }
 
-function lancar(b, lim) {
-  const lado = Math.random() < .5 ? -1 : 1;
-  b.position.set(lado * lim.x * 0.85, 4 + Math.random() * 2, (Math.random() - .5) * lim.z);
-  b.velocity.set(-lado * (14 + Math.random() * 8), 2 + Math.random() * 3, (Math.random() - .5) * 12);
-  b.angularVelocity.set((Math.random() - .5) * 30, (Math.random() - .5) * 30, (Math.random() - .5) * 30);
-  const q = new CQ(); q.setFromEuler(Math.random() * 6, Math.random() * 6, Math.random() * 6); b.quaternion.copy(q);
-}
+const interp = (qs, t) => {
+  const f = Math.min(qs.length - 1, t * FPS), i = Math.floor(f), j = Math.min(qs.length - 1, i + 1), a = f - i;
+  const A = qs[i], B = qs[j];
+  return { p: new Vector3(A[0] + (B[0] - A[0]) * a, A[1] + (B[1] - A[1]) * a, A[2] + (B[2] - A[2]) * a),
+    q: new Quaternion(A[3], A[4], A[5], A[6]).slerp(new Quaternion(B[3], B[4], B[5], B[6]), a) };
+};
 
-// Gira o objeto para a face do resultado olhar para a câmera, com o número de pé na tela.
-function virarParaCamera(q, cam, onde, { n, up }) {
-  if (!n) return q.clone();
-  const olhar = cam.position.clone().sub(onde).normalize();
-  const nW = new Vector3(...n).applyQuaternion(q);
-  const alinhar = new Quaternion().setFromUnitVectors(nW, olhar);
-  let alvo = alinhar.multiply(q.clone());
-  if (up) {
-    cam.updateMatrixWorld();
-    const cimaTela = new Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
-    const a = new Vector3(...up).applyQuaternion(alvo).projectOnPlane(olhar).normalize();
-    const b = cimaTela.projectOnPlane(olhar).normalize();
-    const ang = Math.atan2(new Vector3().crossVectors(a, b).dot(olhar), a.dot(b));
-    alvo = new Quaternion().setFromAxisAngle(olhar, ang).multiply(alvo);
-  }
-  return alvo;
+// Gira toda a jogada em volta do eixo vertical (só a orientação), para o número de cima terminar de pé na tela.
+// Girar em volta da vertical não muda nada do que a física fez com o chão.
+function endireitar(j, alvoCima) {
+  const ult = j.quadros[j.quadros.length - 1];
+  const qf = new Quaternion(ult[3], ult[4], ult[5], ult[6]);
+  const giro = alvoCima(qf);
+  if (!giro) return;
+  j.quadros = j.quadros.map((k) => { const q = giro.clone().multiply(new Quaternion(k[3], k[4], k[5], k[6])); return [k[0], k[1], k[2], q.x, q.y, q.z, q.w]; });
 }
+// Ângulo em volta de Y que leva o vetor v (no chão) até a direção d (no chão).
+const giroY = (v, d) => {
+  const a = Math.atan2(v.x, v.z), b = Math.atan2(d.x, d.z);
+  return new Quaternion().setFromAxisAngle(Y, b - a);
+};
 
-// Simula até o dado parar; depois traz o dado para o centro, maior, com o resultado virado para cima.
-function rodar({ r, s, cam, mundo, pm }, corpos, malhas, ctl, fim, mostraEsc) {
-  let ultimo = performance.now(), parado = 0, t = 0, fase = "rola", ap = 0, de = null;
-  const encerrar = () => { r.dispose(); pm.dispose(); r.domElement.remove(); };
-  ctl.parar = () => { ctl.cancelado = true; };
+// Toca a jogada gravada; no fim aproxima a câmera do dado.
+function tocar(c, malha, j, ctl, fim) {
+  const { r, s, cam, pm, sombra, T } = c;
+  let rodando = true, fechado = false;
+  const encerrar = () => { if (fechado) return; fechado = true; sombra.material.map.dispose(); r.dispose(); pm.dispose(); r.domElement.remove(); };
+  ctl.parar = () => { ctl.cancelado = true; if (!rodando) encerrar(); };
+  const dur = (j.quadros.length - 1) / FPS;
+  const camIni = cam.position.clone(), olharIni = new Vector3(0, 0, 0.35);
+  let t0 = null, avisou = false, zoom = null;
   const passo = (agora) => {
     if (ctl.cancelado) return encerrar();
-    const dt = Math.min(0.033, (agora - ultimo) / 1000); ultimo = agora; t += dt;
-    if (fase === "rola") {
-      mundo.step(1 / 120, dt, 8);
-      corpos.forEach((b, k) => { malhas[k].position.copy(b.position); malhas[k].quaternion.copy(b.quaternion); });
-      const quieto = corpos.every((b) => b.velocity.length() < 0.08 && b.angularVelocity.length() < 0.12);
-      parado = quieto ? parado + dt : 0;
-      if ((parado > 0.2 && t > 0.6) || t > 6) {
-        fase = "mostra";
-        const mostra = fim() || {};
-        de = malhas.map((m) => ({ p: m.position.clone(), q: m.quaternion.clone(), alvo: virarParaCamera(m.quaternion, cam, new Vector3(0, 1.4, 0.2), mostra) }));
-        de.t0 = agora;
+    if (t0 === null) t0 = agora;
+    const t = (agora - t0) / 1000;
+    const { p, q } = interp(j.quadros, Math.min(t, dur));
+    malha.position.copy(p); malha.quaternion.copy(q);
+    const alt = Math.max(0, p.y - T * 0.7);
+    sombra.position.set(p.x, 0.01, p.z); sombra.scale.setScalar(T * (2.6 + alt * 0.35)); sombra.material.opacity = Math.max(0.15, 1 - alt / 6);
+    if (t >= dur) {
+      if (!zoom) {
+        // Câmera desce sobre o dado, inclinada (~28°), e deixa o dado acima do cartão do resultado.
+        const tg = Math.tan((cam.fov * Math.PI / 180) / 2), H = c.H;
+        const fr = Math.min(0.3, 0.5 * cam.aspect);              // diâmetro do dado / altura da tela
+        const d = T / (tg * fr);
+        const topoCartao = H - Math.max(0.12 * H, 72) - 124;     // onde começa o cartão, em px
+        const yc = Math.min(0.42, (topoCartao - 16) / H - fr / 2); // centro do dado, fração da altura
+        const desloc = (0.5 - yc) * 2 * d * tg / 0.88;
+        const olhar = p.clone().add(new Vector3(0, 0, desloc));
+        zoom = { t: t, de: camIni, para: p.clone().add(new Vector3(0, d * 0.88, d * 0.47)), olharPara: olhar };
       }
-    } else if (fase === "mostra" && ap < 1) {
-      ap = Math.min(1, (agora - de.t0) / 600); const e = 1 - Math.pow(1 - ap, 3);
-      malhas.forEach((m, k) => { m.position.lerpVectors(de[k].p, new Vector3(0, 1.4, 0.2), e); m.scale.setScalar(1 + ((mostraEsc ?? 0.4)) * e); m.quaternion.slerpQuaternions(de[k].q, de[k].alvo, e); });
+      const e = Math.min(1, (t - zoom.t) / 0.55), k = 1 - Math.pow(1 - e, 3);
+      cam.position.lerpVectors(zoom.de, zoom.para, k);
+      cam.lookAt(new Vector3().lerpVectors(olharIni, zoom.olharPara, k));
+      if (e >= 1 && !avisou) { avisou = true; fim(); }
     }
     r.render(s, cam);
-    requestAnimationFrame(passo);
+    if (!avisou || t < dur + 0.6) requestAnimationFrame(passo); else rodando = false;
   };
   requestAnimationFrame(passo);
 }
@@ -211,26 +232,30 @@ export function jogarDado(palco, lados, ctl = {}) {
   return new Promise((pronto, erro) => {
     let c;
     try { c = cena(palco); } catch (e) { return erro(e); }
-    const T = 1.15;
-    const { geo, P } = geometria(lados, T);
-    const rotulos = lados === 4 ? P.vs.map((_, i) => i + 1) : P.fs.map((_, i) => i + 1);
-    const { tx } = atlas(lados, rotulos);
-    const mat = new MeshPhysicalMaterial({ map: tx, bumpMap: tx, bumpScale: -1.5, roughness: 0.48, metalness: 0, clearcoat: 0.3, clearcoatRoughness: 0.3, envMapIntensity: 0.55 });
-    const m = new Mesh(geo, mat); m.castShadow = true; c.s.add(m);
-    const b = new Body({ mass: 1, material: c.matDado, shape: corpoFisico(P, T), linearDamping: 0.05, angularDamping: 0.08 });
-    b.sleepSpeedLimit = 0.05; c.mundo.addBody(b); lancar(b, c.lim);
-    rodar(c, [b], [m], ctl, () => {
-      const q = new Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
-      let valor;
-      let mostra;
+    const P = poliedro(lados), T = c.T;
+    const geo = geometria(P, lados, T);
+    const rotulos = numerar(P, lados);
+    const { tx, rel } = atlas(P, lados, rotulos);
+    const mat = new MeshStandardMaterial({ map: tx, bumpMap: rel, bumpScale: 2.2, roughness: 0.38, metalness: 0, envMapIntensity: 0.75 });
+    const m = new Mesh(geo, mat); c.s.add(m);
+    const j = jogada(formaDado(P, T), c.lim, "dado");
+    let valor;
+    endireitar(j, (qf) => {
       if (lados === 4) {
-        let melhor = -1e9; P.vs.forEach((v, i) => { const y = new Vector3(...v).applyQuaternion(q).y; if (y > melhor) { melhor = y; valor = rotulos[i]; mostra = {}; } });
-      } else {
-        let melhor = -1e9; P.fs.forEach((f, i) => { const y = new Vector3(...f.n).applyQuaternion(q).y; if (y > melhor) { melhor = y; valor = rotulos[i]; mostra = { n: f.n, up: unit(sub(f.up, f.c)) }; } });
+        // Vértice de cima vale. Gira para uma das três faces de cima ficar de frente para quem olha (o número dela aponta para o vértice).
+        let mv = -1e9; P.vs.forEach((v, i) => { const y = new Vector3(...v).applyQuaternion(qf).y; if (y > mv) { mv = y; valor = rotulos[i]; } });
+        let melhor = null;
+        P.fs.forEach((f) => { const n = new Vector3(...f.n).applyQuaternion(qf); if (n.y < -0.5) return;
+          const g = giroY(n, new Vector3(0, 0, 1)); const ang = Math.abs(2 * Math.acos(Math.min(1, Math.abs(g.w))));
+          if (!melhor || ang < melhor.ang) melhor = { g, ang }; });
+        return melhor && melhor.g;
       }
-      pronto(valor);
-      return mostra;
+      let mf = -1e9, fi = 0; P.fs.forEach((f, i) => { const y = new Vector3(...f.n).applyQuaternion(qf).y; if (y > mf) { mf = y; fi = i; } });
+      valor = rotulos[fi];
+      const up = new Vector3(...P.fs[fi].base.up).applyQuaternion(qf);
+      return giroY(up, new Vector3(0, 0, -1));
     });
+    tocar(c, m, j, ctl, () => { geo.dispose(); tx.dispose(); rel.dispose(); mat.dispose(); pronto(valor); });
   });
 }
 
@@ -239,7 +264,7 @@ export function jogarMoeda(palco, galo, ctl = {}) {
   return new Promise((pronto, erro) => {
     let c;
     try { c = cena(palco); } catch (e) { return erro(e); }
-    const R = 1.5, A = 0.16;
+    const R = c.T * 1.35, A = R * 0.11;
     const face = (desenho) => {
       const cv = document.createElement("canvas"); cv.width = cv.height = 512; const g = cv.getContext("2d");
       const gr = g.createRadialGradient(200, 180, 40, 256, 256, 256); gr.addColorStop(0, "#fff8ec"); gr.addColorStop(1, "#dcc9ae");
@@ -247,7 +272,7 @@ export function jogarMoeda(palco, galo, ctl = {}) {
       g.strokeStyle = LARANJA; g.lineWidth = 34; g.beginPath(); g.arc(256, 256, 236, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = "rgba(29,29,27,.35)"; g.lineWidth = 3; g.beginPath(); g.arc(256, 256, 206, 0, Math.PI * 2); g.stroke();
       desenho(g);
-      const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; return t;
+      const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return t;
     };
     const txCara = face((g) => { if (galo) g.drawImage(galo, 136, 110, 240, 240); g.fillStyle = TINTA; g.font = "800 46px Manrope, sans-serif"; g.textAlign = "center"; g.fillText("CARA", 256, 410); });
     const txCoroa = face((g) => {
@@ -256,19 +281,18 @@ export function jogarMoeda(palco, galo, ctl = {}) {
         if (!p) return; const x = 136 + p[0] * 10, y = 90 + p[1] * 12; (k === 0 || !arr[k - 1]) ? g.moveTo(x, y) : g.lineTo(x, y); });
       g.stroke(); g.fillStyle = TINTA; g.font = "800 46px Manrope, sans-serif"; g.textAlign = "center"; g.fillText("COROA", 256, 410);
     });
-    const borda = new MeshStandardMaterial({ color: LARANJA, metalness: 0.55, roughness: 0.32 });
-    const mf = (t) => new MeshPhysicalMaterial({ map: t, bumpMap: t, bumpScale: -1, roughness: 0.3, metalness: 0.15, clearcoat: 0.8, clearcoatRoughness: 0.15 });
+    const borda = new MeshStandardMaterial({ color: LARANJA, metalness: 0.5, roughness: 0.35 });
+    const mf = (t) => new MeshStandardMaterial({ map: t, roughness: 0.3, metalness: 0.1, envMapIntensity: 0.8 });
     const m = new Mesh(new CylinderGeometry(R, R, A, 72, 1), [borda, mf(txCara), mf(txCoroa)]);
-    m.castShadow = true; c.s.add(m);
-    const b = new Body({ mass: 1, material: c.matDado, shape: new Cylinder(R, R, A, 24), angularDamping: 0.12 });
-    c.mundo.addBody(b);
-    b.position.set(0, 3, c.lim.z * 0.4);
-    b.velocity.set((Math.random() - .5) * 3, 24 + Math.random() * 6, -6 - Math.random() * 3);
-    b.angularVelocity.set(22 + Math.random() * 14, (Math.random() - .5) * 2, (Math.random() - .5) * 4);
-    rodar(c, [b], [m], ctl, () => {
-      const y = new Vector3(0, 1, 0).applyQuaternion(new Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w)).y;
-      pronto(y >= 0);
-      return y >= 0 ? { n: [0, 1, 0], up: [1, 0, 0] } : { n: [0, -1, 0], up: [-1, 0, 0] };
-    }, -0.15);
+    c.s.add(m);
+    const j = jogada(formaMoeda(R, A), c.lim, "moeda");
+    let cara = true;
+    endireitar(j, (qf) => {
+      cara = new Vector3(0, 1, 0).applyQuaternion(qf).y >= 0;
+      // "Cima" do desenho: +X na tampa de cima e -X na de baixo (é como o Three.js mapeia a textura nas tampas do cilindro).
+      const up = new Vector3(cara ? 1 : -1, 0, 0).applyQuaternion(qf);
+      return giroY(up, new Vector3(0, 0, -1));
+    });
+    tocar(c, m, j, ctl, () => pronto(cara));
   });
 }
