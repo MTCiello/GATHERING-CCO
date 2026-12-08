@@ -605,3 +605,75 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
   .jp.g0 .jp-dica, .jp.g180 .jp-dica { font-size: .75rem; margin: 8px 0 0; }
 }
 @media (orientation: landscape) { .jp.g0 .jp-grade.q5 .q-cmd, .jp.g180 .jp-grade.q5 .q-cmd, .jp.g0 .jp-grade.q6 .q-cmd, .jp.g180 .jp-grade.q6 .q-cmd { aspect-ratio: 2 / 1; } }
+
+/* ---------- Gaveta acima da vida (abre com o menu central) ---------- */
+.rot { background: #111 !important; }
+.rot > .arte { position: absolute; inset: -12px; z-index: 0; transition: filter .25s ease, transform .25s ease; }
+.mesa-jogo.menu-aberto .rot > .arte { filter: blur(10px) brightness(.55); transform: scale(1.06); }
+.mesa-jogo .rot .info { transition: none; }
+.mesa-jogo.menu-aberto .rot .info { top: 52%; bottom: 0; height: auto; justify-content: center; }
+.mesa-jogo.menu-aberto .rot .chips, .mesa-jogo.menu-aberto .rot .delta { display: none; }
+.mesa-jogo.menu-aberto .rot .vida { font-size: clamp(2rem, 18cqmin, 4.5rem); }
+.gaveta { position: absolute; left: 50%; top: 4%; height: 46%; width: min(92%, 420px); transform: translateX(-50%); z-index: 5;
+  display: none; flex-direction: column; gap: 4px; touch-action: none; }
+.mesa-jogo.menu-aberto .gaveta { display: flex; }
+.g-trilho { flex: 1; min-height: 0; display: flex; width: 300%; transition: transform .28s cubic-bezier(.2,.8,.2,1); }
+.g-pag { width: calc(100% / 3); height: 100%; padding: 0 2px; overflow: hidden; }
+.g-pontos { display: flex; justify-content: center; gap: 4px; height: 24px; flex-shrink: 0; }
+.mesa-jogo .g-pontos button { min-height: 0; height: 24px; padding: 0 6px; background: transparent; border: 0; display: grid; place-items: center; }
+.g-pontos span { display: block; width: 8px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.4); font-size: 0; overflow: hidden; transition: width .2s; }
+.g-pontos [aria-selected="true"] span { width: auto; height: 18px; padding: 0 8px; border-radius: 9px; background: #f3ece2; color: #111; font-size: .7rem; font-weight: 800; line-height: 18px; }
+/* Comandante: um quadro por adversário, todos do mesmo tamanho */
+.g-cmd { height: 100%; display: grid; grid-template-columns: repeat(min(var(--q), 3), 1fr); grid-auto-rows: 1fr; gap: 6px; }
+.g-q { position: relative; border-radius: 12px; overflow: hidden; background-size: cover; background-position: center 30%; box-shadow: inset 0 0 0 999px rgba(0,0,0,.3), 0 0 0 1.5px rgba(243,236,226,.6); min-height: 0; }
+.g-q.perigo { box-shadow: inset 0 0 0 999px rgba(0,0,0,.3), 0 0 0 3px #FB6900; }
+.g-q.morte { box-shadow: inset 0 0 0 999px rgba(120,0,0,.45), 0 0 0 3px #F70B17; }
+.mesa-jogo .g-q .g-mais { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
+.g-q b { font-family: var(--mono); font-weight: 400; font-size: clamp(1.4rem, 9cqmin, 2.6rem); line-height: 1; text-shadow: 0 2px 8px rgba(0,0,0,.9); }
+.g-q small { font-size: .7rem; font-weight: 700; max-width: 92%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+.mesa-jogo .g-q .g-menos { position: absolute; left: 4px; bottom: 4px; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; border: 1.5px solid rgba(255,255,255,.8); font-size: 1.1rem; line-height: 1; font-weight: 400; }
+.mesa-jogo .g-q .g-menos:disabled { opacity: .25; }
+/* Marcadores: grade fixa 5 x 2 */
+.g-cont { height: 100%; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(2, 1fr); gap: 5px; }
+.g-m { position: relative; border-radius: 10px; background: rgba(243,236,226,.14); box-shadow: 0 0 0 1px rgba(243,236,226,.25); min-height: 0; }
+.g-m.on { background: rgba(243,236,226,.92); }
+.g-m.liga { background: #FB6900; }
+.mesa-jogo .g-m .g-mais { width: 100%; height: 100%; padding: 2px; border: 0; border-radius: 10px; background: transparent; color: #f3ece2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.g-m.on .g-mais, .g-m.liga .g-mais { color: #111 !important; }
+.g-m svg { width: clamp(16px, 7cqmin, 26px); height: clamp(16px, 7cqmin, 26px); }
+.g-m small { font-size: clamp(.55rem, 3cqmin, .7rem); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.g-m b { position: absolute; top: 2px; right: 5px; font-family: var(--mono); font-size: .85rem; color: #111; }
+.mesa-jogo .g-m .g-menos { position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; padding: 0; border-radius: 50%; background: #111; color: #f3ece2; border: 0; font-size: .85rem; line-height: 1; }
+/* Personalizar: 4 botões do mesmo tamanho */
+.g-pers { height: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mesa-jogo .g-btn { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 4px; min-height: 0; border-radius: 12px;
+  background: rgba(243,236,226,.14); box-shadow: 0 0 0 1px rgba(243,236,226,.25); color: #f3ece2; border: 0; font-size: .72rem; font-weight: 700; cursor: pointer; text-align: center; }
+.mesa-jogo .g-btn.on { background: #FB6900; color: #111; }
+.g-btn svg { width: 24px; height: 24px; }
+.g-btn input[type=color] { width: 28px; height: 28px; border: 0; padding: 0; background: none; border-radius: 50%; }
+.mesa-jogo .g-mais:active, .mesa-jogo .g-btn:active { transform: scale(.96); }
+.gaveta { overflow: hidden; }
+.painel[data-lado="esq"] .gaveta, .painel[data-lado="dir"] .gaveta { width: 68%; transform: none; }
+.painel[data-lado="esq"] .gaveta { left: 3%; }
+.painel[data-lado="dir"] .gaveta { left: auto; right: 3%; }
+.painel[data-lado="meio"] .gaveta { top: 27%; height: 38%; }
+.mesa-jogo.menu-aberto .painel[data-lado="meio"] .rot .info { top: 66%; }
+.gaveta { height: 50%; top: 3%; }
+.mesa-jogo.menu-aberto .rot .info { top: 54%; }
+.mesa-jogo .g-q .g-menos { left: 3px; top: 3px; bottom: auto; width: 26px; height: 26px; font-size: .95rem; }
+.g-q small { position: absolute; left: 0; right: 0; bottom: 3px; margin: 0 auto; }
+.g-q b { margin-bottom: 8px; }
+.mesa-jogo.n5 .painel[data-lado] .gaveta, .mesa-jogo.n6 .painel[data-lado] .gaveta { width: 94%; left: 3%; right: auto; transform: none; top: 3%; height: 50%; }
+.mesa-jogo.n5 .g-cmd, .mesa-jogo.n6 .g-cmd { grid-template-columns: repeat(var(--q), 1fr); }
+.mesa-jogo.n5 .g-q small, .mesa-jogo.n6 .g-q small { font-size: .6rem; }
+.mesa-jogo.n5 .mesa-jogo.menu-aberto .painel[data-lado="meio"] .rot .info { top: 54%; }
+/* Menu aberto: o painel inteiro (arte, vida e nome) desfoca; a gaveta é uma camada por cima */
+.mesa-jogo.menu-aberto .rot .info { top: 0 !important; filter: blur(7px); opacity: .45; }
+.mesa-jogo.menu-aberto .rot .chips, .mesa-jogo.menu-aberto .rot .delta { display: flex; }
+.mesa-jogo.menu-aberto .rot .vida { font-size: clamp(2.4rem, 26cqmin, 7rem); }
+.mesa-jogo.menu-aberto .rot > .menos, .mesa-jogo.menu-aberto .rot > .mais { pointer-events: none; }
+.mesa-jogo .gaveta { top: 5% !important; height: 88% !important; }
+.mesa-jogo .painel[data-lado="meio"] .gaveta { top: 30% !important; height: 66% !important; }
+.g-pontos { height: 28px; }
+.g-pers { grid-template-columns: repeat(3, 1fr); }
+.mesa-jogo .painel.da-vez { box-shadow: none; }

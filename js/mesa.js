@@ -2,9 +2,9 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081647";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081647";
-import { FORMATOS } from "./formatos.js?v=202612081647";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081708";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081708";
+import { FORMATOS } from "./formatos.js?v=202612081708";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -223,17 +223,22 @@ function jogo(main, ctx, st) {
   refazerMesa = () => { if (document.body.classList.contains("em-jogo") && $(".mesa-jogo")) jogo(main, ctx, st); };
   const lay = (lateral ? LUGARES : PONTAS)[n];
   // Itens do menu em volta do relógio, em sentido horário a partir do topo.
-  const RADIAL = [["passar", "passar", "Passar o turno"], ["opcoes", "menu", "Opções"], ["desfazer", "desfazer", "Desfazer"], ["pausar", "pausa", "Pausar"],
+  const RADIAL = [["opcoes", "menu", "Opções"], ["desfazer", "desfazer", "Desfazer"], ["pausar", "pausa", "Pausar"],
     ["dados", "dado", "Dados e moeda"], ["sortear", "alvo", "Sortear jogador"], ["historico", "hist", "Histórico"]];
   main.innerHTML = `<div class="mesa-jogo n${n} ${lateral ? "laterais" : "pontas"}" style="grid-template-rows:${lay.linhas};grid-template-columns:repeat(${lay.cols},1fr)">
     ${st.jogadores.map((_, i) => { const [r, c, span, giro] = lay.l[i]; return `<div class="painel" data-i="${i}" style="grid-area:${r} / ${c} / ${r + 1} / ${c + span}">
       <div class="rot g${giro < 0 ? "m" + -giro : giro}">
+        <div class="arte" aria-hidden="true"></div>
         <button class="menos" aria-label="Tirar"></button><button class="mais" aria-label="Pôr"></button>
         <div class="info"></div>
         <button class="canto esq" data-abrir="cont" aria-label="Contadores">${svg("cont")}</button>
         <button class="canto dir" data-abrir="fundo" aria-label="Arte do painel">${svg("arte")}</button>
         <div class="minis"></div>
         <button class="passar" data-abrir="passar" hidden aria-label="Passar o turno"><span class="ptxt">Passar</span>${svg("passar")}</button>
+        <div class="gaveta" data-pag="0" aria-hidden="true">
+          <div class="g-trilho"><section class="g-pag" data-p="cmd"></section><section class="g-pag" data-p="cont"></section><section class="g-pag" data-p="pers"></section></div>
+          <div class="g-pontos" role="tablist">${["Comandante", "Marcadores", "Personalizar"].map((t, k) => `<button role="tab" data-ir="${k}" aria-label="${t}"><span>${t}</span></button>`).join("")}</div>
+        </div>
         <div class="sobre" hidden></div>
       </div></div>`; }).join("")}
     <div class="centro" style="top:${costura(lay)}%">
@@ -255,7 +260,8 @@ function jogo(main, ctx, st) {
     const j = st.jogadores[i];
     const p = $(`.painel[data-i="${i}"]`);
     const rot = $(".rot", p);
-    rot.style.background = j.arte ? `radial-gradient(ellipse at center, rgba(0,0,0,.35), rgba(0,0,0,.1) 70%), url("${j.arte}") center 30%/cover` : j.cor;
+    $(".arte", rot).style.background = j.arte ? `radial-gradient(ellipse at center, rgba(0,0,0,.35), rgba(0,0,0,.1) 70%), url("${j.arte}") center 30%/cover` : j.cor;
+    pintarGaveta(i, p);
     p.style.setProperty("--cor", j.cor);
     p.classList.toggle("morto", j.eliminado);
     p.classList.toggle("da-vez", st.vez === i && !j.eliminado);
@@ -288,6 +294,113 @@ function jogo(main, ctx, st) {
         aria-label="${eu ? "Voltar para a vida" : "Dano de comandante de " + esc(o.nome) + (k.endsWith("b") ? " (parceiro)" : "")}"><span>${eu ? "eu" : v}${k.endsWith("b") ? "<i>P</i>" : ""}</span></button>`;
     }).join("");
     $(".passar", p).hidden = st.vez !== i || j.eliminado;
+  }
+  // ---- Gaveta: dano de comandante, marcadores e personalização, acima da vida de cada jogador ----
+  // Três páginas do mesmo tamanho num trilho; o swipe só desliza o trilho (sem fade).
+  function pintarGaveta(i, p) {
+    const j = st.jogadores[i];
+    const g = $(".gaveta", p);
+    const fontes = [];
+    st.jogadores.forEach((o, k) => { if (k !== i) { fontes.push([String(k), o]); if (o.parceiro) fontes.push([k + "b", o]); } });
+    $('[data-p="cmd"]', g).innerHTML = `<div class="g-cmd" style="--q:${fontes.length}">${fontes.map(([k, o]) => {
+      const v = j.cmd[k] || 0;
+      const bg = o.arte ? `background-image:url('${esc(o.arte)}')` : `background:${esc(o.cor)}`;
+      return `<div class="g-q ${v >= 21 ? "morte" : v >= 15 ? "perigo" : ""}" style="${bg}">
+        <button class="g-mais" data-g="cmd:${k}" data-d="1" aria-label="Somar 1 de dano de ${esc(o.nome)}"><b>${v}</b><small>${esc(o.nome)}${k.endsWith("b") ? " P" : ""}</small></button>
+        <button class="g-menos" data-g="cmd:${k}" data-d="-1" aria-label="Tirar 1 de dano de ${esc(o.nome)}" ${v ? "" : "disabled"}>−</button></div>`;
+    }).join("")}</div>`;
+    const alterna = (k, nm, on) => `<div class="g-m ${on ? "liga" : ""}"><button class="g-mais" data-gtg="${k}" aria-pressed="${on}" aria-label="${nm}">${svgC(k)}<small>${nm}</small></button></div>`;
+    $('[data-p="cont"]', g).innerHTML = `<div class="g-cont">${alterna("monarca", "Monarca", st.monarca === i)}${alterna("iniciativa", "Iniciativa", st.iniciativa === i)}${alterna("bencao", "Bênção", !!j.bencao)}
+      ${CONTADORES.map(([k, , nm]) => { const v = j.cont[k] || 0; const curto = nm.split(" (")[0].replace("Imposto do comandante", "Imposto");
+        return `<div class="g-m ${v ? "on" : ""}"><button class="g-mais" data-g="cont:${k}" data-d="1" aria-label="Somar em ${curto}">${svgC(k)}<small>${curto}</small>${v ? `<b>${v}</b>` : ""}</button>
+          ${v ? `<button class="g-menos" data-g="cont:${k}" data-d="-1" aria-label="Tirar de ${curto}">−</button>` : ""}</div>`; }).join("")}</div>`;
+    $('[data-p="pers"]', g).innerHTML = `<div class="g-pers">
+      <button class="g-btn" data-gpers="arte">${svg("arte")}<span>Trocar arte</span></button>
+      <label class="g-btn"><input type="color" data-gpers="cor" value="${esc(j.cor)}"><span>Cor</span></label>
+      <button class="g-btn ${j.parceiro ? "on" : ""}" data-gpers="parceiro" aria-pressed="${!!j.parceiro}">${svgC("iniciativa")}<span>Parceiro</span></button></div>`;
+    const pag = +g.dataset.pag;
+    $$("[data-ir]", g).forEach((b) => b.setAttribute("aria-selected", String(+b.dataset.ir === pag)));
+  }
+  // Afasta cada gaveta do relógio: mede onde o relógio está no eixo do próprio painel (que pode estar girado).
+  function posicionarGavetas() {
+    const r = $("#relogio").getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    $$(".painel").forEach((p) => {
+      const i = +p.dataset.i;
+      const pr = p.getBoundingClientRect(), giro = lay.l[i][3] * Math.PI / 180;
+      const dx = cx - (pr.left + pr.width / 2), dy = cy - (pr.top + pr.height / 2);
+      const lx = dx * Math.cos(giro) + dy * Math.sin(giro);
+      const largura = Math.abs(lay.l[i][3]) === 90 ? pr.height : pr.width;
+      p.dataset.lado = Math.abs(lx) < largura * 0.25 ? "meio" : lx > 0 ? "esq" : "dir";
+    });
+  }
+  function irPagina(g, k) {
+    k = Math.max(0, Math.min(2, k));
+    g.dataset.pag = k;
+    $(".g-trilho", g).style.transform = `translateX(${-k * 100 / 3}%)`;
+    $$("[data-ir]", g).forEach((b) => b.setAttribute("aria-selected", String(+b.dataset.ir === k)));
+  }
+  function ligarGaveta(p, i) {
+    const g = $(".gaveta", p);
+    const giro = lay.l[i][3] * Math.PI / 180;
+    let x0 = null, y0 = null, arrastou = false;
+    g.addEventListener("pointerdown", (e) => { e.stopPropagation(); x0 = e.clientX; y0 = e.clientY; arrastou = false; });
+    g.addEventListener("pointermove", (e) => {
+      if (x0 == null) return;
+      // Deslocamento no eixo do próprio painel (que pode estar girado).
+      const dx = e.clientX - x0, dy = e.clientY - y0;
+      const local = dx * Math.cos(giro) + dy * Math.sin(giro);
+      if (Math.abs(local) > 12) arrastou = true;
+      if (arrastou) { const k = +g.dataset.pag; const tr = $(".g-trilho", g); tr.style.transition = "none"; tr.style.transform = `translateX(calc(${-k * 100 / 3}% + ${local}px))`; }
+    });
+    const soltar = (e) => {
+      if (x0 == null) return;
+      const dx = e.clientX - x0, dy = e.clientY - y0;
+      const local = dx * Math.cos(giro) + dy * Math.sin(giro);
+      x0 = null;
+      const tr = $(".g-trilho", g); tr.style.transition = "";
+      if (arrastou) irPagina(g, +g.dataset.pag + (local < -40 ? 1 : local > 40 ? -1 : 0));
+    };
+    g.addEventListener("pointerup", soltar);
+    g.addEventListener("pointercancel", soltar);
+    g.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (arrastou) { arrastou = false; return; }
+      const j = st.jogadores[i];
+      const ir = e.target.closest("[data-ir]"); if (ir) return irPagina(g, +ir.dataset.ir);
+      const b = e.target.closest("[data-g]");
+      if (b) {
+        const [grupo, k] = b.dataset.g.split(":");
+        let d = +b.dataset.d;
+        marcar();
+        if (grupo === "cmd") {
+          const novo = Math.max(0, (j.cmd[k] || 0) + d), real = novo - (j.cmd[k] || 0);
+          if (!real) { st.desfazer.pop(); return; }
+          j.cmd[k] = novo;
+          if (st.cmdVida) j.vida -= real;
+          registrar(`${j.nome}: ${real > 0 ? "+" : ""}${real} de dano de comandante de ${st.jogadores[+k.replace("b", "")].nome}`);
+        } else { if (k === "imposto") d *= 2; j.cont[k] = Math.max(0, (j.cont[k] || 0) + d); }
+        verificarEliminacao(j); salvar(); pintarPainel(i); return;
+      }
+      const t = e.target.closest("[data-gtg]");
+      if (t) {
+        marcar(); const k = t.dataset.gtg;
+        if (k === "bencao") j.bencao = !j.bencao;
+        else { st[k] = st[k] === i ? null : i; if (st[k] === i) registrar(`${j.nome} ${k === "monarca" ? "virou o monarca" : "pegou a iniciativa"}`); }
+        salvar(); pintar(); return;
+      }
+      const ps = e.target.closest("[data-gpers]");
+      if (ps) {
+        const a = ps.dataset.gpers;
+        if (a === "arte") { $("#relogio").click(); abrirSobre(i, "fundo"); }
+        if (a === "parceiro") { j.parceiro = !j.parceiro; salvar(); pintar(); }
+        if (a === "passar") { if (st.vez === i) passarTurno(); else { marcar(); st.vez = i; st.turnoInicio = Date.now(); salvar(); pintar(); } }
+      }
+    });
+    $('[data-p="pers"]', g).addEventListener("input", (e) => {
+      if (e.target.dataset.gpers !== "cor") return;
+      st.jogadores[i].cor = e.target.value; salvar(); pintarPainel(i);
+    });
   }
   function pintar() {
     st.jogadores.forEach((_, i) => pintarPainel(i));
@@ -345,6 +458,7 @@ function jogo(main, ctx, st) {
   st.jogadores.forEach((_, i) => {
     const p = $(`.painel[data-i="${i}"]`);
     ligarToques(p, i);
+    ligarGaveta(p, i);
     $$("[data-abrir]", p).forEach((b) => b.addEventListener("click", (e) => {
       e.stopPropagation();
       if (b.dataset.abrir === "passar") return passarTurno();
@@ -353,7 +467,7 @@ function jogo(main, ctx, st) {
     $(".info", p).addEventListener("click", (e) => {
       if (!e.target.closest("[data-extras]")) return;
       e.stopPropagation();
-      abrirJogador(i, "cmd");
+      $("#relogio").click();
     });
     $(".minis", p).addEventListener("click", (e) => {
       const b = e.target.closest(".mini"); if (!b) return;
@@ -580,10 +694,16 @@ function jogo(main, ctx, st) {
   const radial = $("#radial");
   const menuRadial = (abrir) => {
     radial.classList.toggle("aberto", abrir);
+    $(".mesa-jogo").classList.toggle("menu-aberto", abrir);
+    $$(".gaveta").forEach((g) => g.setAttribute("aria-hidden", String(!abrir)));
+    if (abrir) posicionarGavetas();
     $("#relogio").setAttribute("aria-expanded", String(abrir));
   };
   $("#relogio").addEventListener("click", (e) => { e.stopPropagation(); menuRadial(!radial.classList.contains("aberto")); });
-  document.addEventListener("pointerdown", (e) => { if (radial.isConnected && !radial.contains(e.target)) menuRadial(false); }, true);
+  document.addEventListener("pointerdown", (e) => {
+    if (!radial.isConnected || radial.contains(e.target) || e.target.closest(".gaveta, .folha, .sobre, .jp-fundo, dialog, .sorteio")) return;
+    menuRadial(false);
+  }, true);
 
   // ---- Sorteios ----
   function mostrarSorteio(texto, destaque = null) {
@@ -664,7 +784,6 @@ function jogo(main, ctx, st) {
     const r = b.dataset.r;
     if (r === "desfazer") { desfazer(); return; } // fica aberto para desfazer várias vezes
     menuRadial(false);
-    if (r === "passar") passarTurno();
     if (r === "opcoes") abrirMenu("jogo");
     if (r === "historico") abrirMenu("historico");
     if (r === "dados") abrirMenu("dados");
