@@ -1,5 +1,5 @@
 // Compartilhar resultados (WhatsApp) e exportar dados.
-import { aviso } from "./ui.js?v=202612081727";
+import { aviso } from "./ui.js?v=202612081731";
 
 export async function compartilharTexto(texto) {
   if (navigator.share) {

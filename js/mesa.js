@@ -2,9 +2,9 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081727";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081727";
-import { FORMATOS } from "./formatos.js?v=202612081727";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081731";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081731";
+import { FORMATOS } from "./formatos.js?v=202612081731";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -39,6 +39,14 @@ const IC = {
   desfazer: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
   pausa: '<path d="M9 5v14M15 5v14"/>',
   play: '<path d="M7 5l12 7-12 7z"/>',
+  sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  lua: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  novo: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  fechar: '<path d="M6 6l12 12M18 6L6 18"/>',
+  mais: '<path d="M12 5v14M5 12h14"/>',
+  tirar: '<path d="M5 12h14"/>',
+  moeda: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4"/>',
+  seta: '<path d="M9 6l6 6-6 6"/>',
   gente: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 11a3 3 0 1 0 0-6M18 20a6 6 0 0 0-3-5.2"/>'
 };
 const svg = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
@@ -652,49 +660,59 @@ function jogo(main, ctx, st) {
   }
   const rolar = (lados) => 1 + Math.floor(Math.random() * lados);
 
-  // ---- Menu central ----
-  function abrirMenu(aba = "jogo") {
+  // ---- Folhas (bottom sheets) ----
+  // Mesmo esqueleto em todas: alça, título à esquerda e fechar à direita, conteúdo em grupos, ação principal presa embaixo.
+  const seg = (aj, atual, ops) => `<div class="fl-seg" role="radiogroup">${ops.map(([v, t]) =>
+    `<button role="radio" data-aj="${aj}" data-v="${v}" aria-checked="${String(v) === String(atual)}">${t}</button>`).join("")}</div>`;
+  function folha(titulo, sub, corpo, pe = "", abas = "") {
     const f = $("#folha");
-    const abas = { jogo: "Jogo", dados: "Dados", historico: "Histórico" };
-    let corpo = "";
-    if (aba === "jogo") corpo = `
-      <div class="grade-botoes">
-        <button data-a="desfazer" ${st.desfazer.length ? "" : "disabled"}>↶ Desfazer</button>
-        <button data-a="pausar">${st.pausadoEm ? "▶ Continuar tempo" : "⏸ Pausar tempo"}</button>
-        <button data-a="dia">${st.diaNoite === "dia" ? "☀️ Dia → Noite" : st.diaNoite === "noite" ? "🌙 Noite → Dia" : "☀️ Começar Dia/Noite"}</button>
-        <button data-a="reiniciar">⟲ Nova partida (mesmos jogadores)</button>
-        <button data-a="encerrar" class="perigo-btn">🏁 Encerrar e registrar</button>
-        <button data-a="jogadores">👥 Jogadores</button>
-      </div>
-      <div class="ajustes-mesa">
-        <label>Formato <select data-aj="formato">${Object.entries(FORMATOS).map(([k, f]) => `<option value="${k}" ${st.formato === k ? "selected" : ""}>${esc(f.nome)}</option>`).join("")}</select></label>
-        <label>Vida inicial <select data-aj="vida">${[20, 25, 30, 40].map((v) => `<option ${v === st.vidaInicial ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-        <label>Tempo <select data-aj="tempo"><option value="cronometro">Cronômetro</option>
-          ${[45, 60, 75, 90, 120].map((m) => `<option value="${m}" ${st.modoTempo === "regressivo" && st.limiteMin === m ? "selected" : ""}>${m} min</option>`).join("")}</select></label>
-        <label>Onde sentam <select data-aj="posicao"><option value="laterais">Dos lados</option>
-          <option value="pontas" ${st.posicao === "pontas" ? "selected" : ""}>Frente a frente</option></select></label>
-      </div>
-      <label class="check"><input type="checkbox" data-cmdvida ${st.cmdVida ? "checked" : ""}> Dano de comandante também tira vida</label>`;
-    if (aba === "dados") corpo = `
-      <div class="grade-botoes">
-        ${[4, 6, 8, 10, 12, 20].map((d) => `<button data-dado="${d}">d${d}</button>`).join("")}
-        <button data-a="moeda">🪙 Moeda</button>
-        <button data-a="jogador">🎯 Sortear jogador</button>
-        <button data-a="primeiro">🎲 Sortear quem começa</button>
-      </div>`;
-    if (aba === "historico") corpo = st.log.length
-      ? `<ol class="historico">${[...st.log].reverse().slice(0, 120).map((l) => `<li><span class="suave">T${l.turno}</span> ${esc(l.txt)}</li>`).join("")}</ol>`
-      : `<p class="suave">Nada aconteceu ainda.</p>`;
-    f.innerHTML = `<div class="folha-caixa">
-      <div class="topo-sobre"><div class="abas-folha">${Object.entries(abas).map(([k, t]) => `<button data-aba-f="${k}" class="${k === aba ? "on" : ""}">${t}</button>`).join("")}</div><button data-fechar>✕</button></div>
-      ${corpo}</div>`;
+    f.innerHTML = `<div class="folha-caixa fl${abas ? " com-abas" : ""}" role="dialog" aria-label="${esc(titulo)}">
+      <div class="fl-alca" aria-hidden="true"></div>
+      <header class="fl-cab"><div><h3>${esc(titulo)}</h3>${sub ? `<p>${sub}</p>` : ""}</div>
+        <button class="fl-x" data-fechar aria-label="Fechar">${svg("fechar")}</button></header>
+      ${abas}<div class="fl-corpo">${corpo}</div>${pe ? `<footer class="fl-pe">${pe}</footer>` : ""}</div>`;
     f.hidden = false;
     $("[data-fechar]", f).addEventListener("click", () => { f.hidden = true; });
     f.onclick = (e) => { if (e.target === f) f.hidden = true; };
+    return f;
+  }
+  function abrirMenu(aba = "jogo") {
+    const abasHtml = `<div class="fl-abas" role="tablist">${[["jogo", "Jogo"], ["dados", "Dados"], ["historico", "Histórico"]].map(([k, t]) =>
+      `<button role="tab" data-aba-f="${k}" aria-selected="${k === aba}">${t}</button>`).join("")}</div>`;
+    const linha = (a, ic, txt, val = "", seta = false) => `<button class="fl-linha" data-a="${a}"><span class="fl-ic">${svg(ic)}</span><span class="fl-txt">${txt}</span>${val ? `<span class="fl-val">${val}</span>` : ""}${seta ? `<span class="fl-seta">${svg("seta")}</span>` : ""}</button>`;
+    let corpo = "", pe = "";
+    if (aba === "jogo") {
+      corpo = `
+      <div class="fl-grupo">
+        ${linha("pausar", st.pausadoEm ? "play" : "pausa", st.pausadoEm ? "Continuar tempo" : "Pausar tempo", fmt(decorrido()))}
+        ${linha("dia", st.diaNoite === "noite" ? "lua" : "sol", "Dia e noite", st.diaNoite === "dia" ? "Dia" : st.diaNoite === "noite" ? "Noite" : "Desligado")}
+        ${linha("jogadores", "gente", "Jogadores", String(st.jogadores.length), true)}
+        ${linha("reiniciar", "novo", "Nova partida", "Mesmos jogadores")}
+      </div>
+      <h4 class="fl-rot">Regras da mesa</h4>
+      <div class="fl-grupo">
+        <label class="fl-campo"><span>Formato</span><select data-aj="formato">${Object.entries(FORMATOS).map(([k, f]) => `<option value="${k}" ${st.formato === k ? "selected" : ""}>${esc(f.nome)}</option>`).join("")}</select></label>
+        <div class="fl-campo col"><span>Vida inicial</span>${seg("vida", st.vidaInicial, [20, 25, 30, 40].map((v) => [v, v]))}</div>
+        <div class="fl-campo col"><span>Tempo</span>${seg("tempo", st.modoTempo === "regressivo" ? st.limiteMin : "cronometro", [["cronometro", "Livre"], [45, "45"], [60, "60"], [90, "90"], [120, "120"]])}</div>
+        <div class="fl-campo col"><span>Onde sentam</span>${seg("posicao", st.posicao === "pontas" ? "pontas" : "laterais", [["laterais", "Dos lados"], ["pontas", "Frente a frente"]])}</div>
+        <label class="fl-campo"><span>Dano de comandante tira vida</span><input type="checkbox" role="switch" class="fl-chave" data-cmdvida ${st.cmdVida ? "checked" : ""}></label>
+      </div>`;
+      pe = `<button class="fl-prim" data-a="encerrar">Encerrar e registrar</button>`;
+    }
+    if (aba === "dados") corpo = `
+      <div class="fl-dados">${[4, 6, 8, 10, 12, 20].map((d) => `<button data-dado="${d}"><b>${d}</b><span>d${d}</span></button>`).join("")}</div>
+      <div class="fl-grupo">
+        ${linha("moeda", "moeda", "Cara ou coroa")}
+        ${linha("jogador", "alvo", "Sortear jogador")}
+        ${linha("primeiro", "dado", "Sortear quem começa")}
+      </div>`;
+    if (aba === "historico") corpo = st.log.length
+      ? `<ol class="fl-grupo fl-hist">${[...st.log].reverse().slice(0, 120).map((l) => `<li><span class="fl-t">T${l.turno}</span><span>${esc(l.txt)}</span></li>`).join("")}</ol>`
+      : `<p class="fl-vazio">Nada aconteceu ainda.</p>`;
+    const f = folha("Mesa", `${esc(FORMATOS[st.formato]?.nome || "")} · turno ${st.turno}`.replace(" · ", ", "), corpo, pe, abasHtml);
     $$("[data-aba-f]", f).forEach((b) => b.addEventListener("click", () => abrirMenu(b.dataset.abaF)));
     $("[data-cmdvida]", f)?.addEventListener("change", (e) => { st.cmdVida = e.target.checked; salvar(); });
-    $$("[data-aj]", f).forEach((el) => el.addEventListener("change", () => {
-      const v = el.value, k = el.dataset.aj;
+    const aplicar = (k, v) => {
       if (k === "formato") st.formato = v;
       if (k === "vida") {
         const nova = +v, intocada = st.jogadores.every((j) => j.vida === st.vidaInicial) && !st.log.length;
@@ -702,23 +720,25 @@ function jogo(main, ctx, st) {
         if (intocada) st.jogadores.forEach((j) => { j.vida = nova; });
       }
       if (k === "tempo") { st.modoTempo = v === "cronometro" ? "cronometro" : "regressivo"; st.limiteMin = +v || 0; }
-      salvar();
       if (k === "posicao") { st.posicao = v; salvar(); f.hidden = true; return jogo(main, ctx, st); }
-      pintar(); tick();
-    }));
+      salvar(); pintar(); tick(); abrirMenu("jogo");
+    };
+    $$("select[data-aj]", f).forEach((el) => el.addEventListener("change", () => aplicar(el.dataset.aj, el.value)));
+    $$(".fl-seg [data-aj]", f).forEach((el) => el.addEventListener("click", () => aplicar(el.dataset.aj, el.dataset.v)));
     $$("[data-dado]", f).forEach((b) => b.addEventListener("click", () => { f.hidden = true; const d = +b.dataset.dado; mostrarSorteio(`d${d}<b>${rolar(d)}</b>`); }));
     $$("[data-a]", f).forEach((b) => b.addEventListener("click", async () => {
       const a = b.dataset.a;
-      if (a === "desfazer") { desfazer(); return abrirMenu("jogo"); }
+      if (a === "pausar") { alternarPausa(); return abrirMenu("jogo"); }
+      if (a === "dia") { marcar(); st.diaNoite = st.diaNoite === "dia" ? "noite" : st.diaNoite === "noite" ? null : "dia"; registrar(st.diaNoite === "dia" ? "Virou dia" : st.diaNoite === "noite" ? "Virou noite" : "Dia e noite desligado"); salvar(); pintar(); return abrirMenu("jogo"); }
+      if (a === "jogadores") return abrirJogadores();
+      if (a === "encerrar") return encerrar();
       f.hidden = true;
-      if (a === "pausar") alternarPausa();
-      if (a === "dia") { marcar(); st.diaNoite = st.diaNoite === "dia" ? "noite" : "dia"; registrar(st.diaNoite === "dia" ? "Virou dia" : "Virou noite"); salvar(); pintar(); mostrarSorteio(st.diaNoite === "dia" ? "☀️<b>Dia</b>" : "🌙<b>Noite</b>"); }
-      if (a === "moeda") mostrarSorteio(`🪙<b>${Math.random() < 0.5 ? "Cara" : "Coroa"}</b>`);
-      if (a === "jogador") { const k = Math.floor(Math.random() * n); mostrarSorteio(`🎯<b>${esc(st.jogadores[k].nome)}</b>`, k); }
+      if (a === "moeda") mostrarSorteio(`<b>${Math.random() < 0.5 ? "Cara" : "Coroa"}</b>`);
+      if (a === "jogador") { const k = Math.floor(Math.random() * n); mostrarSorteio(`Sorteado<b>${esc(st.jogadores[k].nome)}</b>`, k); }
       if (a === "primeiro") {
         const k = Math.floor(Math.random() * n);
         Object.assign(st, { inicial: k, vez: k, turno: 1, turnoInicio: Date.now(), mostrarInicial: true });
-        salvar(); pintar(); mostrarSorteio(`🎲<b>${esc(st.jogadores[k].nome)}</b> começa`, k);
+        salvar(); pintar(); mostrarSorteio(`<b>${esc(st.jogadores[k].nome)}</b> começa`, k);
       }
       if (a === "reiniciar") {
         if (!confirm("Começar uma nova partida com os mesmos jogadores?")) return;
@@ -726,10 +746,8 @@ function jogo(main, ctx, st) {
         st.jogadores.forEach((j) => Object.assign(j, { vida: st.vidaInicial, cont: {}, bencao: false, cmd: {}, eliminado: false, eliminadoNoTurno: null }));
         Object.assign(st, { inicio: Date.now(), pausadoEm: null, pausaTotal: 0, turno: 1, vez: k, inicial: k, turnoInicio: Date.now(),
           mostrarInicial: true, monarca: null, iniciativa: null, diaNoite: null, log: [], desfazer: [] });
-        salvar(); pintar(); tick(); mostrarSorteio(`🎲<b>${esc(st.jogadores[k].nome)}</b> começa`, k);
+        salvar(); pintar(); tick(); mostrarSorteio(`<b>${esc(st.jogadores[k].nome)}</b> começa`, k);
       }
-      if (a === "jogadores") abrirJogadores();
-      if (a === "encerrar") encerrar();
     }));
   }
   // ---- Jogadores: entram e saem direto na mesa ----
@@ -759,27 +777,18 @@ function jogo(main, ctx, st) {
     registrar(`${saiu.nome} saiu da mesa`);
   }
   function abrirJogadores() {
-    const f = $("#folha");
     const m = st.jogadores.length;
-    f.innerHTML = `<div class="folha-caixa folha-jog">
-      <div class="topo-sobre"><b>Jogadores</b><button data-fechar aria-label="Fechar">✕</button></div>
-      <div class="passo-jog">
-        <button data-qt="-1" aria-label="Remover o último jogador" ${m <= 2 ? "disabled" : ""}>−</button>
-        <b aria-live="polite">${m}</b>
-        <button data-qt="1" aria-label="Adicionar jogador" ${m >= 6 ? "disabled" : ""}>+</button>
-      </div>
-      <datalist id="dl-jog">${(ctx.listaJogadores || []).map((x) => `<option value="${esc(x.apelido || x.nome)}">`).join("")}</datalist>
-      <ul class="lista-mesa">${st.jogadores.map((j, k) => `<li>
-        <span class="bolinha" style="${j.arte ? `background-image:url('${esc(j.arte)}')` : `background:${esc(j.cor)}`}"></span>
-        <input data-nome="${k}" list="dl-jog" value="${esc(j.nome)}" aria-label="Nome do jogador ${k + 1}" enterkeyhint="done">
-        <button class="sec" data-tirar="${k}" aria-label="Remover ${esc(j.nome)}" ${m <= 2 ? "disabled" : ""}>✕</button></li>`).join("")}</ul>
-      <p class="suave">Quem entra começa com ${st.vidaInicial} de vida. O desfazer recomeça quando a mesa muda.</p></div>`;
-    f.hidden = false;
-    const fechar = () => { f.hidden = true; };
-    $("[data-fechar]", f).addEventListener("click", fechar);
-    f.onclick = (e) => { if (e.target === f) fechar(); };
+    const corpo = `<datalist id="dl-jog">${(ctx.listaJogadores || []).map((x) => `<option value="${esc(x.apelido || x.nome)}">`).join("")}</datalist>
+      <ul class="fl-grupo fl-jog">${st.jogadores.map((j, k) => `<li>
+        <span class="fl-av" style="${j.arte ? `background-image:url('${esc(j.arte)}')` : `background:${esc(j.cor)}`}"></span>
+        <input data-nome="${k}" list="dl-jog" value="${esc(j.nome)}" aria-label="Nome do jogador ${k + 1}" enterkeyhint="done" autocomplete="off">
+        <button class="fl-ic-btn" data-tirar="${k}" aria-label="Tirar ${esc(j.nome)}" ${m <= 2 ? "disabled" : ""}>${svg("tirar")}</button></li>`).join("")}
+        <li class="fl-add"><button data-qt="1" ${m >= 6 ? "disabled" : ""}><span class="fl-av mais">${svg("mais")}</span><span>${m >= 6 ? "Mesa cheia" : "Adicionar jogador"}</span></button></li></ul>
+      <p class="fl-nota">Quem entra começa com ${st.vidaInicial} de vida. Mudar a mesa zera o desfazer.</p>`;
+    const f = folha("Jogadores", `${m} de 6 lugares`, corpo, `<button class="fl-prim" data-fechar>Pronto</button>`);
+    $$("[data-fechar]", f).forEach((b) => b.addEventListener("click", () => { f.hidden = true; }));
     $$("[data-qt]", f).forEach((b) => b.addEventListener("click", () => {
-      if (+b.dataset.qt > 0) adicionarJogador(); else removerJogador(st.jogadores.length - 1);
+      adicionarJogador();
       refazer(); abrirJogadores();
     }));
     $$("[data-tirar]", f).forEach((b) => b.addEventListener("click", () => {
@@ -817,18 +826,16 @@ function jogo(main, ctx, st) {
 
   // ---- Encerrar e registrar ----
   function encerrar() {
-    const f = $("#folha");
     const vivos = st.jogadores.map((j, k) => [j, k]).filter(([j]) => !j.eliminado);
     const sugerido = vivos.length === 1 ? vivos[0][1] : "";
     const podeSalvar = ctx.podeSalvarCasual();
-    f.innerHTML = `<div class="folha-caixa"><div class="topo-sobre"><b>🏁 Encerrar partida</b><button data-fechar>✕</button></div>
-      <label>Quem venceu? <select id="venc"><option value="">Ninguém / empate</option>
-        ${st.jogadores.map((j, k) => `<option value="${k}" ${sugerido === k ? "selected" : ""}>${esc(j.nome)}</option>`).join("")}</select></label>
-      <label class="check"><input type="checkbox" id="reg" ${podeSalvar ? "checked" : "disabled"}> Registrar como partida casual ${podeSalvar ? "" : "(entre com Google para registrar)"}</label>
-      <p class="suave">${st.turno} turnos · ${fmt(decorrido())} de jogo</p>
-      <div class="grade-botoes"><button id="confirmar-fim">Encerrar</button></div></div>`;
-    f.hidden = false;
-    $("[data-fechar]", f).addEventListener("click", () => { f.hidden = true; });
+    const corpo = `<div class="fl-grupo">
+        <label class="fl-campo"><span>Quem venceu</span><select id="venc"><option value="">Ninguém, empate</option>
+          ${st.jogadores.map((j, k) => `<option value="${k}" ${sugerido === k ? "selected" : ""}>${esc(j.nome)}</option>`).join("")}</select></label>
+        <label class="fl-campo"><span>Registrar como casual${podeSalvar ? "" : "<small>Entre com Google para registrar</small>"}</span><input type="checkbox" role="switch" class="fl-chave" id="reg" ${podeSalvar ? "checked" : "disabled"}></label>
+      </div>
+      <div class="fl-resumo"><div><b>${st.turno}</b><span>turnos</span></div><div><b>${fmt(decorrido())}</b><span>de jogo</span></div><div><b>${st.jogadores.length}</b><span>jogadores</span></div></div>`;
+    folha("Encerrar partida", "Casual não conta para ranking", corpo, `<button class="fl-prim" id="confirmar-fim">Encerrar</button>`);
     $("#confirmar-fim").addEventListener("click", async () => {
       const venc = $("#venc").value;
       if ($("#reg").checked && podeSalvar) {
