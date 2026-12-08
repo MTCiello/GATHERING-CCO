@@ -1,0 +1,39 @@
+rules_version = '2';
+// RASCUNHO. Regra geral: todo mundo lê, só admins escrevem.
+// Um usuário é admin se existir o documento /admins/{uid}.
+// Crie esse documento pelo Console do Firebase para cada admin.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // Lista de admins: cada um pode ver se é admin; ninguém escreve pelo site.
+    match /admins/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /jogadores/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /torneios/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /partidas/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Qualquer outra coleção fica fechada até ser pensada.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

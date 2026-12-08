@@ -1,0 +1,40 @@
+:root {
+  --fundo: #14121a;
+  --superficie: #1f1c28;
+  --texto: #ece8f4;
+  --suave: #a39db3;
+  --destaque: #d4a84a;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--fundo);
+  color: var(--texto);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 1.5rem;
+  background: var(--superficie);
+}
+.topo h1 { margin: 0; font-size: 1.25rem; letter-spacing: .08em; }
+.topo h1 span { color: var(--destaque); }
+#auth { display: flex; gap: .75rem; align-items: center; }
+button {
+  background: var(--destaque);
+  color: #14121a;
+  border: 0;
+  border-radius: 6px;
+  padding: .5rem .9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+main { flex: 1; padding: 2rem 1.5rem; max-width: 900px; width: 100%; margin: 0 auto; }
+.boas-vindas p { color: var(--suave); }
+.aviso { font-size: .9rem; }
+footer { text-align: center; padding: 1rem; color: var(--suave); font-size: .85rem; }
