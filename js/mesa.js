@@ -2,9 +2,9 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081758";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081758";
-import { FORMATOS } from "./formatos.js?v=202612081758";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081809";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081809";
+import { FORMATOS } from "./formatos.js?v=202612081809";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -154,7 +154,7 @@ function jogo(main, ctx, st) {
 
   const danoCmd = (j) => Object.values(j.cmd).reduce((m, v) => Math.max(m, v), 0);
   const verificarEliminacao = (j) => {
-    const morto = j.vida <= 0 || (j.cont.veneno || 0) >= 10 || danoCmd(j) >= 21;
+    const morto = !!j.ko || j.vida <= 0 || (j.cont.veneno || 0) >= 10 || danoCmd(j) >= 21;
     if (morto && !j.eliminado) { j.eliminado = true; j.eliminadoNoTurno = st.turno; registrar(`${j.nome} foi eliminado`); }
     if (!morto && j.eliminado) { j.eliminado = false; j.eliminadoNoTurno = null; }
   };
@@ -177,12 +177,7 @@ function jogo(main, ctx, st) {
         <div class="info"></div>
         <button class="canto esq" data-abrir="cont" aria-label="Contadores">${svg("cont")}</button>
         <button class="canto dir" data-abrir="fundo" aria-label="Arte do painel">${svg("arte")}</button>
-        <div class="minis"></div>
         <button class="passar" data-abrir="passar" hidden aria-label="Passar o turno"><span class="ptxt">Passar</span>${svg("passar")}</button>
-        <div class="gaveta" data-pag="0" aria-hidden="true">
-          <div class="g-trilho"><section class="g-pag" data-p="cmd"></section><section class="g-pag" data-p="cont"></section><section class="g-pag" data-p="pers"></section></div>
-          <div class="g-pontos" role="tablist">${["Comandante", "Marcadores", "Personalizar"].map((t, k) => `<button role="tab" data-ir="${k}" aria-label="${t}"><span>${t}</span></button>`).join("")}</div>
-        </div>
         <div class="sobre" hidden></div>
       </div></div>`; }).join("")}
     <div class="centro" style="top:${costura(lay)}%">
@@ -200,12 +195,25 @@ function jogo(main, ctx, st) {
   const deltas = {};
   const modoCmd = {}; // painel -> de quem está contando dano de comandante (null = vida)
   const fontesCmd = (i) => st.jogadores.flatMap((o, k) => (k === i ? [[String(k), o, true]] : [[String(k), o, false], ...(o.parceiro ? [[k + "b", o, false]] : [])]));
+  // Miniaturas no mapa da mesa, como no Lifetap: cada jogador no lugar onde senta, visto por quem olha o painel.
+  const cacheAss = {};
+  function assentos(i) {
+    if (cacheAss[i]) return cacheAss[i];
+    const g = lay.l[i][3] * Math.PI / 180, cos = Math.round(Math.cos(g)), sen = Math.round(Math.sin(g));
+    const pts = st.jogadores.map((o, k) => {
+      const [r, c, span] = lay.l[k];
+      const x = 2 * (c - 1) + span, y = 2 * r - 1; // centro do lugar, em meias-células
+      return { k, o, eu: k === i, x: x * cos + y * sen, y: -x * sen + y * cos };
+    });
+    const xs = [...new Set(pts.map((q) => q.x))].sort((a, b) => a - b), ys = [...new Set(pts.map((q) => q.y))].sort((a, b) => a - b);
+    pts.forEach((q) => { q.c = xs.indexOf(q.x) + 1; q.r = ys.indexOf(q.y) + 1; });
+    return (cacheAss[i] = { itens: pts, estilo: `grid-template-columns:repeat(${xs.length},auto);grid-template-rows:repeat(${ys.length},auto)` });
+  }
   function pintarPainel(i) {
     const j = st.jogadores[i];
     const p = $(`.painel[data-i="${i}"]`);
     const rot = $(".rot", p);
     $(".arte", rot).style.background = j.arte ? `radial-gradient(ellipse at center, rgba(0,0,0,.35), rgba(0,0,0,.1) 70%), url("${j.arte}") center 30%/cover` : j.cor;
-    pintarGaveta(i, p);
     p.style.setProperty("--cor", j.cor);
     p.classList.toggle("morto", j.eliminado);
     p.classList.toggle("da-vez", st.vez === i && !j.eliminado);
@@ -214,137 +222,28 @@ function jogo(main, ctx, st) {
     const chips = [];
     if (st.monarca === i) chips.push(`<span class="chip">Monarca</span>`);
     if (st.iniciativa === i) chips.push(`<span class="chip">Iniciativa</span>`);
-    if (j.bencao) chips.push(`<span class="chip">Bênção</span>`);
-    const maxCmd = danoCmd(j);
-    if (maxCmd && !p.classList.contains("extras")) chips.push(`<span class="chip ${maxCmd >= 15 ? "perigo" : ""}">Cmd ${maxCmd}</span>`);
+    if (j.bencao) chips.push(`<span class="chip">Ascender</span>`);
+    if (j.ko) chips.push(`<span class="chip perigo">K.O.</span>`);
+    if (st.diaNoite) chips.push(`<span class="chip">${st.diaNoite === "dia" ? "Dia" : "Noite"}</span>`);
     for (const [k, , nm] of CONTADORES) if (j.cont[k]) chips.push(`<span class="chip ${k === "veneno" && j.cont[k] >= 7 ? "perigo" : ""}">${nm.split(" ")[0]} ${j.cont[k]}</span>`);
     const inicial = st.mostrarInicial && st.inicial === i && st.turno === 1;
     const fonte = m != null ? st.jogadores[+m.replace("b", "")] : null;
-    $(".info", p).innerHTML = m != null ? `
-        <div class="delta">${deltas[i] ? (deltas[i].v > 0 ? "+" : "") + deltas[i].v : `vida ${j.vida}`}</div>
-        <div class="linha-vida"><span class="bola">−</span><span class="vida cmd">${j.cmd[m] || 0}</span><span class="bola">+</span></div>
-        <div class="nomej">Dano de ${esc(fonte.nome)}${m.endsWith("b") ? " (parceiro)" : ""}</div>` : `
-        <div class="delta">${deltas[i] ? (deltas[i].v > 0 ? "+" : "") + deltas[i].v : ""}</div>
-        <div class="linha-vida"><span class="bola">−</span><span class="vida">${j.eliminado ? "×" : j.vida}</span><span class="bola">+</span></div>
-        <button class="nomej" data-extras aria-haspopup="dialog" aria-label="${esc(j.nome)}: dano de comandante, marcadores e arte">${esc(j.nome)}<i aria-hidden="true">•••</i></button>${inicial ? `<span class="chip ouro">começa</span>` : ""}
+    const dl = deltas[i] ? `<span class="delta">${(deltas[i].v > 0 ? "+" : "") + deltas[i].v}</span>` : "";
+    const ass = assentos(i);
+    $(".info", p).innerHTML = `
+        <button class="nomej" data-extras aria-haspopup="dialog" aria-label="${esc(j.nome)}: contadores e jogador">${m != null ? `Dano de ${esc(fonte.nome)}${m.endsWith("b") ? " (P)" : ""}` : esc(j.nome)}${inicial && m == null ? `<i class="comeca">começa</i>` : ""}</button>
+        <div class="linha-vida"><span class="vida ${m != null ? "cmd" : ""}">${m != null ? j.cmd[m] || 0 : j.eliminado ? "×" : j.vida}</span>${dl}</div>
+        ${m != null ? `<div class="sub-vida">vida ${j.vida}</div>` : ""}
+        <div class="minis" style="${ass.estilo}">${ass.itens.map(({ k, o, eu, r, c }) => {
+          const fundo = o.arte ? `background-image:url('${esc(o.arte)}')` : `background:${esc(o.cor)}`;
+          const fatia = (kk, rot) => { const v = j.cmd[kk] || 0; const on = eu ? m == null : m === kk;
+            return `<button class="mini ${on ? "on" : ""} ${v >= 15 ? "perigo" : ""}" data-fonte="${eu ? "" : kk}" style="${fundo}"
+              aria-label="${eu ? "Voltar para a vida" : "Dano de comandante de " + esc(o.nome) + rot}"><span>${eu ? "eu" : v}</span></button>`; };
+          return `<div class="lugar" style="grid-area:${r} / ${c}">${fatia(String(k), "")}${!eu && o.parceiro ? fatia(k + "b", " (parceiro)") : ""}</div>`;
+        }).join("")}</div>
         <div class="chips">${chips.join("")}</div>`;
     $(".info", p).classList.toggle("eliminado", j.eliminado);
-    // Miniaturas de dano de comandante: uma por jogador, com a arte dele. Tocar troca os botões para contar esse dano.
-    $(".minis", p).innerHTML = fontesCmd(i).map(([k, o, eu]) => {
-      const fundo = o.arte ? `background-image:url('${esc(o.arte)}')` : `background:${esc(o.cor)}`;
-      const v = j.cmd[k] || 0;
-      const on = eu ? m == null : m === k;
-      return `<button class="mini ${on ? "on" : ""} ${v >= 15 ? "perigo" : ""}" data-fonte="${eu ? "" : k}" style="${fundo}"
-        aria-label="${eu ? "Voltar para a vida" : "Dano de comandante de " + esc(o.nome) + (k.endsWith("b") ? " (parceiro)" : "")}"><span>${eu ? "eu" : v}${k.endsWith("b") ? "<i>P</i>" : ""}</span></button>`;
-    }).join("");
     $(".passar", p).hidden = st.vez !== i || j.eliminado;
-  }
-  // ---- Gaveta: dano de comandante, marcadores e personalização, acima da vida de cada jogador ----
-  // Três páginas do mesmo tamanho num trilho; o swipe só desliza o trilho (sem fade).
-  function pintarGaveta(i, p) {
-    const j = st.jogadores[i];
-    const g = $(".gaveta", p);
-    const fontes = [];
-    st.jogadores.forEach((o, k) => { if (k !== i) { fontes.push([String(k), o]); if (o.parceiro) fontes.push([k + "b", o]); } });
-    $('[data-p="cmd"]', g).innerHTML = `<div class="g-cmd" style="--q:${fontes.length}">${fontes.map(([k, o]) => {
-      const v = j.cmd[k] || 0;
-      const bg = o.arte ? `background-image:url('${esc(o.arte)}')` : `background:${esc(o.cor)}`;
-      return `<div class="g-q ${v >= 21 ? "morte" : v >= 15 ? "perigo" : ""}" style="${bg}">
-        <button class="g-mais" data-g="cmd:${k}" data-d="1" aria-label="Somar 1 de dano de ${esc(o.nome)}"><b>${v}</b><small>${esc(o.nome)}${k.endsWith("b") ? " P" : ""}</small></button>
-        <button class="g-menos" data-g="cmd:${k}" data-d="-1" aria-label="Tirar 1 de dano de ${esc(o.nome)}" ${v ? "" : "disabled"}>−</button></div>`;
-    }).join("")}</div>`;
-    const alterna = (k, nm, on) => `<div class="g-m ${on ? "liga" : ""}"><button class="g-mais" data-gtg="${k}" aria-pressed="${on}" aria-label="${nm}">${svgC(k)}<small>${nm}</small></button></div>`;
-    $('[data-p="cont"]', g).innerHTML = `<div class="g-cont">${alterna("monarca", "Monarca", st.monarca === i)}${alterna("iniciativa", "Iniciativa", st.iniciativa === i)}${alterna("bencao", "Bênção", !!j.bencao)}
-      ${CONTADORES.map(([k, , nm]) => { const v = j.cont[k] || 0; const curto = nm.split(" (")[0].replace("Imposto do comandante", "Imposto");
-        return `<div class="g-m ${v ? "on" : ""}"><button class="g-mais" data-g="cont:${k}" data-d="1" aria-label="Somar em ${curto}">${svgC(k)}<small>${curto}</small>${v ? `<b>${v}</b>` : ""}</button>
-          ${v ? `<button class="g-menos" data-g="cont:${k}" data-d="-1" aria-label="Tirar de ${curto}">−</button>` : ""}</div>`; }).join("")}</div>`;
-    $('[data-p="pers"]', g).innerHTML = `<div class="g-pers">
-      <button class="g-btn" data-gpers="arte">${svg("arte")}<span>Trocar arte</span></button>
-      <label class="g-btn"><input type="color" data-gpers="cor" value="${esc(j.cor)}"><span>Cor</span></label>
-      <button class="g-btn ${j.parceiro ? "on" : ""}" data-gpers="parceiro" aria-pressed="${!!j.parceiro}">${svgC("iniciativa")}<span>Parceiro</span></button></div>`;
-    const pag = +g.dataset.pag;
-    $$("[data-ir]", g).forEach((b) => b.setAttribute("aria-selected", String(+b.dataset.ir === pag)));
-  }
-  // Afasta cada gaveta do relógio: mede onde o relógio está no eixo do próprio painel (que pode estar girado).
-  function posicionarGavetas() {
-    const r = $("#relogio").getBoundingClientRect();
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    $$(".painel").forEach((p) => {
-      const i = +p.dataset.i;
-      const pr = p.getBoundingClientRect(), giro = lay.l[i][3] * Math.PI / 180;
-      const dx = cx - (pr.left + pr.width / 2), dy = cy - (pr.top + pr.height / 2);
-      const lx = dx * Math.cos(giro) + dy * Math.sin(giro);
-      const largura = Math.abs(lay.l[i][3]) === 90 ? pr.height : pr.width;
-      p.dataset.lado = Math.abs(lx) < largura * 0.25 ? "meio" : lx > 0 ? "esq" : "dir";
-    });
-  }
-  function irPagina(g, k) {
-    k = Math.max(0, Math.min(2, k));
-    g.dataset.pag = k;
-    $(".g-trilho", g).style.transform = `translateX(${-k * 100 / 3}%)`;
-    $$("[data-ir]", g).forEach((b) => b.setAttribute("aria-selected", String(+b.dataset.ir === k)));
-  }
-  function ligarGaveta(p, i) {
-    const g = $(".gaveta", p);
-    const giro = lay.l[i][3] * Math.PI / 180;
-    let x0 = null, y0 = null, arrastou = false;
-    g.addEventListener("pointerdown", (e) => { e.stopPropagation(); x0 = e.clientX; y0 = e.clientY; arrastou = false; });
-    g.addEventListener("pointermove", (e) => {
-      if (x0 == null) return;
-      // Deslocamento no eixo do próprio painel (que pode estar girado).
-      const dx = e.clientX - x0, dy = e.clientY - y0;
-      const local = dx * Math.cos(giro) + dy * Math.sin(giro);
-      if (Math.abs(local) > 12) arrastou = true;
-      if (arrastou) { const k = +g.dataset.pag; const tr = $(".g-trilho", g); tr.style.transition = "none"; tr.style.transform = `translateX(calc(${-k * 100 / 3}% + ${local}px))`; }
-    });
-    const soltar = (e) => {
-      if (x0 == null) return;
-      const dx = e.clientX - x0, dy = e.clientY - y0;
-      const local = dx * Math.cos(giro) + dy * Math.sin(giro);
-      x0 = null;
-      const tr = $(".g-trilho", g); tr.style.transition = "";
-      if (arrastou) irPagina(g, +g.dataset.pag + (local < -40 ? 1 : local > 40 ? -1 : 0));
-    };
-    g.addEventListener("pointerup", soltar);
-    g.addEventListener("pointercancel", soltar);
-    g.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (arrastou) { arrastou = false; return; }
-      const j = st.jogadores[i];
-      const ir = e.target.closest("[data-ir]"); if (ir) return irPagina(g, +ir.dataset.ir);
-      const b = e.target.closest("[data-g]");
-      if (b) {
-        const [grupo, k] = b.dataset.g.split(":");
-        let d = +b.dataset.d;
-        marcar();
-        if (grupo === "cmd") {
-          const novo = Math.max(0, (j.cmd[k] || 0) + d), real = novo - (j.cmd[k] || 0);
-          if (!real) { st.desfazer.pop(); return; }
-          j.cmd[k] = novo;
-          if (st.cmdVida) j.vida -= real;
-          registrar(`${j.nome}: ${real > 0 ? "+" : ""}${real} de dano de comandante de ${st.jogadores[+k.replace("b", "")].nome}`);
-        } else { if (k === "imposto") d *= 2; j.cont[k] = Math.max(0, (j.cont[k] || 0) + d); }
-        verificarEliminacao(j); salvar(); pintarPainel(i); return;
-      }
-      const t = e.target.closest("[data-gtg]");
-      if (t) {
-        marcar(); const k = t.dataset.gtg;
-        if (k === "bencao") j.bencao = !j.bencao;
-        else { st[k] = st[k] === i ? null : i; if (st[k] === i) registrar(`${j.nome} ${k === "monarca" ? "virou o monarca" : "pegou a iniciativa"}`); }
-        salvar(); pintar(); return;
-      }
-      const ps = e.target.closest("[data-gpers]");
-      if (ps) {
-        const a = ps.dataset.gpers;
-        if (a === "arte") { $("#relogio").click(); abrirSobre(i, "fundo"); }
-        if (a === "parceiro") { j.parceiro = !j.parceiro; salvar(); pintar(); }
-        if (a === "passar") { if (st.vez === i) passarTurno(); else { marcar(); st.vez = i; st.turnoInicio = Date.now(); salvar(); pintar(); } }
-      }
-    });
-    $('[data-p="pers"]', g).addEventListener("input", (e) => {
-      if (e.target.dataset.gpers !== "cor") return;
-      st.jogadores[i].cor = e.target.value; salvar(); pintarPainel(i);
-    });
   }
   function pintar() {
     st.jogadores.forEach((_, i) => pintarPainel(i));
@@ -402,18 +301,13 @@ function jogo(main, ctx, st) {
   st.jogadores.forEach((_, i) => {
     const p = $(`.painel[data-i="${i}"]`);
     ligarToques(p, i);
-    ligarGaveta(p, i);
     $$("[data-abrir]", p).forEach((b) => b.addEventListener("click", (e) => {
       e.stopPropagation();
       if (b.dataset.abrir === "passar") return passarTurno();
       abrirSobre(i, b.dataset.abrir);
     }));
     $(".info", p).addEventListener("click", (e) => {
-      if (!e.target.closest("[data-extras]")) return;
-      e.stopPropagation();
-      $("#relogio").click();
-    });
-    $(".minis", p).addEventListener("click", (e) => {
+      if (e.target.closest("[data-extras]")) { e.stopPropagation(); return abrirJogador(i, "cont"); }
       const b = e.target.closest(".mini"); if (!b) return;
       e.stopPropagation();
       const k = b.dataset.fonte || null;
@@ -512,79 +406,104 @@ function jogo(main, ctx, st) {
     caixa.hidden = false;
   }
 
-  // ---- Folha do jogador: dano de comandante em quadros grandes e marcadores, virada para quem senta ali ----
+  // ---- Cartão do jogador (como o Lifetap): abas Jogador e Contadores, virado para quem senta ali ----
+  // Contadores: dano de comandante no mapa da mesa + marcadores. Toque soma, segurar tira.
+  const MARCAS = [["monarca", "Monarca"], ["iniciativa", "Iniciativa"], ["bencao", "Ascender"], ["dia", "Dia/noite"],
+    ["energia", "Energia"], ["experiencia", "Exp"], ["tesouro", "Tesouro"], ["veneno", "Veneno"], ["rad", "Rad"],
+    ["imposto", "Imposto"], ["tempestade", "Storm"], ["ko", "K.O."]];
+  function segurar(el, toque, longo) {
+    let t = null, longou = false;
+    el.addEventListener("pointerdown", () => { longou = false; clearTimeout(t); t = setTimeout(() => { longou = true; longo(); navigator.vibrate?.(15); }, 450); });
+    const fim = () => clearTimeout(t);
+    el.addEventListener("pointerup", fim); el.addEventListener("pointerleave", fim); el.addEventListener("pointercancel", fim);
+    el.addEventListener("click", (e) => { e.stopPropagation(); if (!longou) toque(); longou = false; });
+    el.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
   function abrirJogador(i, aba) {
     const fundo = $("#jp");
     const j = st.jogadores[i];
     const giro = lay.l[i][3];
+    const mexerCmd = (k, d) => {
+      const novo = Math.max(0, (j.cmd[k] || 0) + d), real = novo - (j.cmd[k] || 0);
+      if (!real) return;
+      marcar();
+      j.cmd[k] = novo;
+      if (st.cmdVida) j.vida -= real;
+      registrar(`${j.nome}: ${real > 0 ? "+" : ""}${real} de dano de comandante de ${st.jogadores[+k.replace("b", "")].nome}`);
+      verificarEliminacao(j); salvar(); pintarPainel(i); render();
+    };
+    const mexerMarca = (k, d) => {
+      marcar();
+      if (k === "monarca" || k === "iniciativa") {
+        st[k] = d > 0 ? i : st[k] === i ? null : st[k];
+        if (d > 0) registrar(`${j.nome} ${k === "monarca" ? "virou o monarca" : "pegou a iniciativa"}`);
+      } else if (k === "bencao") j.bencao = d > 0;
+      else if (k === "ko") { j.ko = d > 0; registrar(`${j.nome} ${j.ko ? "foi nocauteado (K.O.)" : "voltou do K.O."}`); }
+      else if (k === "dia") st.diaNoite = d > 0 ? (st.diaNoite === "dia" ? "noite" : "dia") : null;
+      else { if (k === "imposto") d *= 2; j.cont[k] = Math.max(0, (j.cont[k] || 0) + d); }
+      verificarEliminacao(j); salvar(); pintar(); render();
+    };
+    const valorMarca = (k) => k === "monarca" || k === "iniciativa" ? st[k] === i : k === "bencao" ? !!j.bencao : k === "ko" ? !!j.ko
+      : k === "dia" ? (st.diaNoite ? (st.diaNoite === "dia" ? "Dia" : "Noite") : "") : j.cont[k] || 0;
+    const icone = (k) => k === "dia" ? svg(st.diaNoite === "noite" ? "lua" : "sol") : k === "ko" ? svg("fechar") : svgC(k);
     const render = () => {
-      const fontes = [];
-      st.jogadores.forEach((o, k) => {
-        fontes.push([String(k), o, k === i]);
-        if (o.parceiro && k !== i) fontes.push([k + "b", o, false]);
-      });
-      const quadro = ([k, o, eu]) => {
-        const v = j.cmd[k] || 0;
+      const ass = assentos(i);
+      const quadro = ({ k, o, eu, r, c }) => {
         const bg = o.arte ? `background-image:url('${esc(o.arte)}')` : `background:${esc(o.cor)}`;
-        if (eu) return `<div class="q-cmd eu" style="${bg}"><b>eu</b><small>${esc(o.nome)}</small></div>`;
-        return `<div class="q-cmd ${v >= 21 ? "morte" : v >= 15 ? "perigo" : ""}" style="${bg}">
-          <button class="q-mais" data-q="cmd:${k}" data-d="1" aria-label="Somar 1 de dano de ${esc(o.nome)}${k.endsWith("b") ? " (parceiro)" : ""}"><b>${v}</b>
-            <small>${esc(o.nome)}${k.endsWith("b") ? " · parceiro" : ""}</small></button>
-          <button class="q-menos" data-q="cmd:${k}" data-d="-1" aria-label="Tirar 1 de dano de ${esc(o.nome)}" ${v ? "" : "disabled"}>−</button></div>`;
+        const um = (kk, p) => { const v = j.cmd[kk] || 0;
+          return eu ? `<div class="q-cmd eu" style="${bg}"><b>eu</b></div>`
+            : `<button class="q-cmd ${v >= 21 ? "morte" : v >= 15 ? "perigo" : ""}" data-qc="${kk}" style="${bg}" aria-label="Dano de ${esc(o.nome)}${p ? " (parceiro)" : ""}: ${v}. Toque soma, segure tira">
+              <b>${v}</b><small>${esc(o.nome)}${p ? " · P" : ""}</small></button>`; };
+        return `<div class="q-lugar" style="grid-area:${r} / ${c}">${um(String(k), false)}${!eu && o.parceiro ? um(k + "b", true) : ""}</div>`;
       };
-      const marcador = ([k, , nm]) => {
-        const v = j.cont[k] || 0;
-        return `<div class="q-cont ${v ? "on" : ""} ${k === "veneno" && v >= 7 ? "perigo" : ""}">
-          <button class="q-mais" data-q="cont:${k}" data-d="1" aria-label="Somar ${k === "imposto" ? 2 : 1} em ${nm}">${svgC(k)}<small>${esc(nm.split(" (")[0].replace("Imposto do comandante", "Imposto"))}</small>${v ? `<b>${v}</b>` : ""}</button>
-          ${v ? `<button class="q-menos" data-q="cont:${k}" data-d="-1" aria-label="Tirar de ${nm}">−</button>` : ""}</div>`;
+      const marca = ([k, nm]) => {
+        const v = valorMarca(k);
+        return `<button class="q-cont ${v ? "on" : ""} ${(k === "veneno" && v >= 7) || (k === "ko" && v) ? "perigo" : ""}" data-qm="${k}" aria-label="${nm}${typeof v === "number" ? ": " + v : ""}">
+          ${icone(k)}<small>${nm}</small>${typeof v === "number" && v ? `<b>${v}</b>` : typeof v === "string" && v ? `<b class="txt">${v}</b>` : ""}</button>`;
       };
-      const alterna = (k, nm, on) => `<div class="q-cont ${on ? "on liga" : ""}"><button class="q-mais" data-tg="${k}" aria-pressed="${on}">${svgC(k)}<small>${nm}</small></button></div>`;
+      const corpo = aba === "cont" ? `
+        <div class="jp-duas">
+          <div class="jp-mapa" style="${ass.estilo}">${ass.itens.map(quadro).join("")}</div>
+          <div class="jp-cont">${MARCAS.map(marca).join("")}</div>
+        </div>
+        <p class="jp-dica">Toque para somar. Segure para tirar.${st.cmdVida ? " Dano de comandante também sai da vida." : ""}</p>` : `
+        <div class="jp-jog">
+          <div class="jp-arte-g" style="${j.arte ? `background-image:url('${esc(j.arte)}')` : `background:${esc(j.cor)}`}">
+            <button class="jp-btn" data-jarte>${svg("arte")}<span>${j.arte ? "Trocar arte" : "Escolher arte"}</span></button>
+          </div>
+          <div class="jp-campos">
+            <label class="jp-campo"><span>Nome</span><input data-jnome value="${esc(j.nome)}" maxlength="24" autocomplete="off"></label>
+            <div class="jp-linha">
+              <label class="jp-cor"><input type="color" data-jcor value="${esc(j.cor)}"><span>Cor</span></label>
+              <button class="jp-tg ${j.parceiro ? "on" : ""}" data-jparc aria-pressed="${!!j.parceiro}">Parceiro</button>
+              ${j.arte ? `<button class="jp-tg" data-jsem>Sem arte</button>` : ""}
+            </div>
+            <p class="jp-vida">Vida <b>${j.vida}</b></p>
+          </div>
+        </div>`;
       fundo.innerHTML = `<div class="jp g${giro < 0 ? "m" + -giro : giro}" role="dialog" aria-label="${esc(j.nome)}">
         <div class="jp-topo">
-          <div class="jp-abas" role="tablist"><button role="tab" data-jaba="cmd" aria-selected="${aba === "cmd"}">Comandante</button><button role="tab" data-jaba="cont" aria-selected="${aba === "cont"}">Marcadores</button></div>
-          <button class="jp-x" data-jfechar aria-label="Fechar">✕</button>
-        </div>
-        ${aba === "cmd" ? `
-          <div class="jp-grade q${Math.min(fontes.length, 6)}">${fontes.map(quadro).join("")}</div>
-          <p class="jp-dica">Toque no quadro para somar 1 de dano. Use − para tirar. 21 de um mesmo comandante elimina${st.cmdVida ? " e o dano também sai da vida" : ""}.</p>
-          <label class="check jp-check"><input type="checkbox" data-parceiro ${j.parceiro ? "checked" : ""}> ${esc(j.nome)} joga com comandante parceiro</label>` : `
-          <div class="jp-cont">${alterna("monarca", "Monarca", st.monarca === i)}${alterna("iniciativa", "Iniciativa", st.iniciativa === i)}${alterna("bencao", "Bênção", !!j.bencao)}
-            ${CONTADORES.map(marcador).join("")}</div>
-          <div class="jp-rodape"><span>Vida <b>${j.vida}</b></span><button class="jp-arte" data-jarte>Trocar arte</button></div>`}
+          <div class="jp-abas" role="tablist"><button role="tab" data-jaba="jog" aria-selected="${aba === "jog"}">Jogador</button><button role="tab" data-jaba="cont" aria-selected="${aba === "cont"}">Contadores</button></div>
+          <button class="jp-x" data-jfechar aria-label="Fechar">${svg("fechar")}</button>
+        </div>${corpo}
       </div>`;
       fundo.hidden = false;
       $$("[data-jaba]", fundo).forEach((b) => b.addEventListener("click", () => { aba = b.dataset.jaba; render(); }));
       $("[data-jfechar]", fundo).addEventListener("click", fechar);
-      $("[data-jarte]", fundo)?.addEventListener("click", () => { fechar(); abrirSobre(i, "fundo"); });
-      $("[data-parceiro]", fundo)?.addEventListener("change", (e) => { j.parceiro = e.target.checked; salvar(); pintar(); render(); });
-      $$("[data-q]", fundo).forEach((b) => b.addEventListener("click", () => {
-        const [grupo, k] = b.dataset.q.split(":");
-        let d = +b.dataset.d;
-        marcar();
-        if (grupo === "cmd") {
-          const novo = Math.max(0, (j.cmd[k] || 0) + d);
-          const real = novo - (j.cmd[k] || 0);
-          if (!real) { st.desfazer.pop(); return; }
-          j.cmd[k] = novo;
-          if (st.cmdVida) j.vida -= real;
-          registrar(`${j.nome}: ${real > 0 ? "+" : ""}${real} de dano de comandante de ${st.jogadores[+k.replace("b", "")].nome}`);
-        } else {
-          if (k === "imposto") d *= 2;
-          j.cont[k] = Math.max(0, (j.cont[k] || 0) + d);
-        }
-        verificarEliminacao(j);
-        salvar(); pintarPainel(i); render();
-      }));
-      $$("[data-tg]", fundo).forEach((b) => b.addEventListener("click", () => {
-        marcar();
-        const k = b.dataset.tg;
-        if (k === "bencao") j.bencao = !j.bencao;
-        else {
-          st[k] = st[k] === i ? null : i;
-          if (st[k] === i) registrar(`${j.nome} ${k === "monarca" ? "virou o monarca" : "pegou a iniciativa"}`);
-        }
-        salvar(); pintar(); render();
-      }));
+      $$("[data-qc]", fundo).forEach((b) => segurar(b, () => mexerCmd(b.dataset.qc, 1), () => mexerCmd(b.dataset.qc, -1)));
+      $$("[data-qm]", fundo).forEach((b) => {
+        const k = b.dataset.qm, liga = ["monarca", "iniciativa", "bencao", "ko"].includes(k);
+        segurar(b, () => mexerMarca(k, liga && valorMarca(k) ? -1 : 1), () => mexerMarca(k, -1));
+      });
+      $("[data-jarte]", fundo)?.addEventListener("click", async () => {
+        const a = await escolherArte({ titulo: "Arte de " + j.nome, atual: j.arteInfo || j.carta });
+        if (!a) return;
+        j.arte = a.arte; j.carta = a.carta; j.arteInfo = a; salvar(); pintar(); render();
+      });
+      $("[data-jsem]", fundo)?.addEventListener("click", () => { j.arte = null; j.arteInfo = null; salvar(); pintar(); render(); });
+      $("[data-jnome]", fundo)?.addEventListener("change", (e) => { const v = e.target.value.trim(); if (v) { j.nome = v; salvar(); pintar(); } });
+      $("[data-jcor]", fundo)?.addEventListener("input", (e) => { j.cor = e.target.value; salvar(); pintarPainel(i); });
+      $("[data-jparc]", fundo)?.addEventListener("click", () => { j.parceiro = !j.parceiro; salvar(); pintar(); render(); });
     };
     const fechar = () => { fundo.hidden = true; fundo.innerHTML = ""; pintar(); };
     fundo.onclick = (e) => { if (e.target === fundo) fechar(); };
@@ -639,13 +558,11 @@ function jogo(main, ctx, st) {
   const menuRadial = (abrir) => {
     radial.classList.toggle("aberto", abrir);
     $(".mesa-jogo").classList.toggle("menu-aberto", abrir);
-    $$(".gaveta").forEach((g) => g.setAttribute("aria-hidden", String(!abrir)));
-    if (abrir) posicionarGavetas();
     $("#relogio").setAttribute("aria-expanded", String(abrir));
   };
   $("#relogio").addEventListener("click", (e) => { e.stopPropagation(); menuRadial(!radial.classList.contains("aberto")); });
   document.addEventListener("pointerdown", (e) => {
-    if (!radial.isConnected || radial.contains(e.target) || e.target.closest(".gaveta, .folha, .sobre, .jp-fundo, dialog, .sorteio")) return;
+    if (!radial.isConnected || radial.contains(e.target) || e.target.closest(".folha, .sobre, .jp-fundo, dialog, .sorteio")) return;
     menuRadial(false);
   }, true);
 
@@ -857,4 +774,8 @@ function jogo(main, ctx, st) {
   }
 
   pintar(); tick();
+  // Painel com o relógio bem em cima do nome: a informação desce um pouco para o relógio não cobrir.
+  const rr = $("#relogio").getBoundingClientRect();
+  $$(".painel").forEach((p) => { const r = p.getBoundingClientRect(); const cx = rr.left + rr.width / 2, cy = rr.top + rr.height / 2;
+    p.classList.toggle("sob-relogio", cx > r.left + r.width * .3 && cx < r.right - r.width * .3 && cy > r.top - 50 && cy < r.bottom + 50 && Math.abs(lay.l[+p.dataset.i][3]) !== 90); });
 }
