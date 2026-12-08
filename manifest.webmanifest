@@ -1,0 +1,28 @@
+{
+  "name": "GATHERING CCÓ",
+  "short_name": "Gathering CCÓ",
+  "description": "Torneios locais de Magic em Chapecó.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3ece2",
+  "theme_color": "#f3ece2",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "img/icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "img/icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "img/icone.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 // "Meu perfil": nome de usuário, foto, listas salvas e pedidos de inscrição.
-import * as D from "./dados.js?v=202612081539";
-import { FORMATOS } from "./formatos.js?v=202612081539";
-import { validarLista } from "./scryfall.js?v=202612081539";
-import { esc, $, $$, aviso, acao, dialogo, dataBR } from "./ui.js?v=202612081539";
+import * as D from "./dados.js?v=202612081543";
+import { FORMATOS } from "./formatos.js?v=202612081543";
+import { validarLista } from "./scryfall.js?v=202612081543";
+import { esc, $, $$, aviso, acao, dialogo, dataBR } from "./ui.js?v=202612081543";
 
 export const ehLinkLiga = (u) => /^https?:\/\/(www\.)?ligamagic\.com\.br\//i.test(u || "");
 export const avatar = (j, grande = false) => j?.foto
@@ -44,7 +44,7 @@ export async function rodarValidacao(deck) {
 export async function telaEu(main, ctx) {
   const u = D.usuarioAtual();
   if (!u) {
-    main.innerHTML = `<h2>Meu perfil</h2><p>Entre com sua conta Google para criar seu perfil, salvar suas listas e pedir inscrição nos eventos.</p>
+    main.innerHTML = `<img class="logo-grande" src="img/logo-patch.svg" alt="GATHERING CCÓ" width="200" height="200"><h2>Meu perfil</h2><p>Entre com sua conta Google para criar seu perfil, salvar suas listas e pedir inscrição nos eventos.</p>
       <button id="entrar2">Entrar com Google</button>`;
     $("#entrar2").addEventListener("click", () => D.entrar().catch((e) => aviso(e.message, "erro")));
     return;

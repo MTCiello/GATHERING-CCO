@@ -1,13 +1,13 @@
 // GATHERING CCÓ: roteador e telas.
-import * as D from "./dados.js?v=202612081539";
-import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081539";
-import * as R from "./regras.js?v=202612081539";
-import * as P from "./pareamento.js?v=202612081539";
-import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081539";
-import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081539";
-import { escolherArte, urlDaArte, legendaDaArte } from "./arte.js?v=202612081539";
-import { telaMesa, pararMesa } from "./mesa.js?v=202612081539";
-import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081539";
+import * as D from "./dados.js?v=202612081543";
+import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081543";
+import * as R from "./regras.js?v=202612081543";
+import * as P from "./pareamento.js?v=202612081543";
+import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081543";
+import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081543";
+import { escolherArte, urlDaArte, legendaDaArte } from "./arte.js?v=202612081543";
+import { telaMesa, pararMesa } from "./mesa.js?v=202612081543";
+import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081543";
 
 const main = $("#conteudo");
 let jogadores = {}; // id -> jogador
@@ -71,7 +71,7 @@ const TITULOS = [
 ];
 function topo(titulo, voltar) {
   const box = $("#topo-esq");
-  if (!titulo) { box.innerHTML = `<a href="#/" class="marca"><h1>GATHERING <span>CCÓ</span></h1></a>`; return; }
+  if (!titulo) { box.innerHTML = `<a href="#/" class="marca"><img src="img/icone.svg" alt="" width="40" height="40"><h1>GATHERING <span>CCÓ</span></h1></a>`; return; }
   box.innerHTML = `${voltar ? `<a href="${esc(voltar)}" class="voltar" aria-label="Voltar">${icone("voltar")}</a>` : ""}<h1 class="tit-topo">${esc(titulo)}</h1>`;
 }
 function topoDaRota(h) {
@@ -950,6 +950,7 @@ async function telaJogador(id) {
 // ---------- Regras gerais ----------
 async function telaRegras() {
   main.innerHTML = `
+    <img class="regras-logo" src="img/logo-patch.svg" alt="GATHERING CCÓ" width="160" height="160">
     <h2>Como funciona</h2>
     <section class="cartao"><h3>Pontuação</h3><ul>
       <li>Vitória: <strong>${PONTOS.vitoria}</strong> pontos.</li>

@@ -474,3 +474,7 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .ed-deck { width: 48px; padding: 0; display: grid; place-items: center; border-width: 1px; flex-shrink: 0; }
 .br-tempo button { white-space: nowrap; padding: 0 10px; font-size: .85rem; }
 @media (max-width: 560px) { main { padding-left: 16px; padding-right: 16px; } .ev-tit, .tit-tela { font-size: 2rem; } }
+.marca { display: flex; align-items: center; gap: 10px; }
+.marca img { width: 40px; height: 40px; flex: none; display: block; }
+.logo-grande { display: block; width: 200px; height: 200px; margin: 16px auto 8px; }
+.regras-logo { display: block; width: 160px; height: 160px; margin: 0 auto 8px; }

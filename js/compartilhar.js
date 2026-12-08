@@ -1,5 +1,5 @@
 // Compartilhar resultados (WhatsApp) e exportar dados.
-import { aviso } from "./ui.js?v=202612081539";
+import { aviso } from "./ui.js?v=202612081543";
 
 export async function compartilharTexto(texto) {
   if (navigator.share) {
@@ -9,28 +9,30 @@ export async function compartilharTexto(texto) {
 }
 
 // Imagem do pódio desenhada em canvas, pronta para mandar no grupo.
-export async function imagemPodio({ titulo, subtitulo, nomes, cor = "#d4a84a" }) {
+export async function imagemPodio({ titulo, subtitulo, nomes, cor = "#FB6900" }) {
   const c = document.createElement("canvas");
   c.width = 1080; c.height = 1080;
   const g = c.getContext("2d");
-  g.fillStyle = "#14121a"; g.fillRect(0, 0, 1080, 1080);
+  g.fillStyle = "#111111"; g.fillRect(0, 0, 1080, 1080);
   g.fillStyle = cor; g.fillRect(0, 0, 1080, 14);
-  g.textAlign = "center"; g.fillStyle = "#ece8f4";
-  g.font = "700 46px system-ui, sans-serif"; g.fillText("GATHERING CCÓ", 540, 110);
-  g.font = "600 60px system-ui, sans-serif"; g.fillText(titulo, 540, 210, 1000);
-  g.fillStyle = "#a39db3"; g.font = "400 36px system-ui, sans-serif"; g.fillText(subtitulo, 540, 270, 1000);
+  g.textAlign = "center"; g.fillStyle = "#f3ece2";
+  const logo = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = "img/logo-patch-512.png"; });
+  if (logo) g.drawImage(logo, 450, 40, 180, 180);
+  else { g.font = "800 46px Manrope, system-ui, sans-serif"; g.fillText("GATHERING CCÓ", 540, 130); }
+  g.font = "800 60px Manrope, system-ui, sans-serif"; g.fillText(titulo, 540, 300, 1000);
+  g.fillStyle = "#c9bfb2"; g.font = "400 36px Manrope, system-ui, sans-serif"; g.fillText(subtitulo, 540, 355, 1000);
   const degraus = [
     { x: 380, w: 320, h: 380, rot: "1º", nome: nomes[0], cor },
-    { x: 50, w: 320, h: 280, rot: "2º", nome: nomes[1], cor: "#2a2636" },
-    { x: 710, w: 320, h: 200, rot: "3º/4º", nome: [nomes[2], nomes[3]].filter(Boolean).join(" · "), cor: "#2a2636" }
+    { x: 50, w: 320, h: 280, rot: "2º", nome: nomes[1], cor: "#2b2724" },
+    { x: 710, w: 320, h: 200, rot: "3º/4º", nome: [nomes[2], nomes[3]].filter(Boolean).join(" · "), cor: "#2b2724" }
   ];
   for (const d of degraus) {
     if (!d.nome) continue;
     const y = 1000 - d.h;
     g.fillStyle = d.cor; g.fillRect(d.x, y, d.w, d.h);
-    g.fillStyle = d.cor === cor ? "#14121a" : "#ece8f4";
+    g.fillStyle = d.cor === cor ? "#111111" : "#f3ece2";
     g.font = "800 72px system-ui, sans-serif"; g.fillText(d.rot, d.x + d.w / 2, y + d.h / 2 + 24);
-    g.fillStyle = "#ece8f4"; g.font = "700 40px system-ui, sans-serif";
+    g.fillStyle = "#f3ece2"; g.font = "700 40px system-ui, sans-serif";
     g.fillText((d.rot === "1º" ? "🏆 " : "") + d.nome, d.x + d.w / 2, y - 30, d.w + 40);
   }
   const blob = await new Promise((r) => c.toBlob(r, "image/png"));
