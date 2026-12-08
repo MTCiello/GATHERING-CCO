@@ -1,13 +1,13 @@
 // GATHERING CCÓ: roteador e telas.
-import * as D from "./dados.js?v=202612081746";
-import { FORMATOS, GRUPOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081746";
-import * as R from "./regras.js?v=202612081746";
-import * as P from "./pareamento.js?v=202612081746";
-import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081746";
-import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081746";
-import { escolherArte, urlDaArte, legendaDaArte } from "./arte.js?v=202612081746";
-import { telaMesa, pararMesa } from "./mesa.js?v=202612081746";
-import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081746";
+import * as D from "./dados.js?v=202612081752";
+import { FORMATOS, GRUPOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081752";
+import * as R from "./regras.js?v=202612081752";
+import * as P from "./pareamento.js?v=202612081752";
+import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081752";
+import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081752";
+import { escolherArte, urlDaArte, legendaDaArte } from "./arte.js?v=202612081752";
+import { telaMesa, pararMesa } from "./mesa.js?v=202612081752";
+import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081752";
 
 const main = $("#conteudo");
 let jogadores = {}; // id -> jogador
@@ -197,87 +197,123 @@ async function telaInicio() {
     $$(`[data-foto="${g.id}"]`).forEach((el) => el.style.setProperty("--foto", arteScryfall(g.foto)));
   });
 
-  // ---- Carrossel de profundidade, na vertical ----
-  // O cartão da frente fica inteiro; os seguintes ficam atrás, menores e mais escuros, aparecendo embaixo.
-  // Arrastar para cima leva o da frente embora e traz o próximo; para baixo, o anterior volta de cima.
-  // Sem arrastar o suficiente, o cartão volta para o lugar.
+  // ---- Carrossel de profundidade, na vertical, com física de mola ----
+  // Um único número contínuo, "pos" (0 = primeiro cartão na frente, 1 = segundo…), decide a pose de todos os cartões.
+  // O dedo move "pos" 1:1; ao soltar, uma mola leva "pos" ao cartão inteiro mais próximo, herdando a velocidade do arrasto.
+  // Tudo é transform e opacity, desenhado a cada quadro com requestAnimationFrame (sem transição CSS).
   const deck = $("#deck"), cartas = $$(".dcard", deck), pontos = $$(".deck-pontos [data-ir]");
-  const N = cartas.length, PEEK = 14, ESCALA = 0.06, VISIVEIS = 3;
-  let atual = Math.max(0, grupos.findIndex((g) => g.id === cartaoAberto));
-  let alto = 400;
-  function pose(el, d, arrastando) {
-    // d = profundidade contínua: 0 frente, 1, 2… atrás; negativo = já passou (foi para cima).
-    let y, s, op, luz;
-    if (d >= 0) {
-      const dd = Math.min(d, VISIVEIS);
-      y = dd * PEEK; s = 1 - dd * ESCALA; luz = 1 - dd * 0.14; op = d > VISIVEIS ? Math.max(0, 1 - (d - VISIVEIS)) : 1;
-    } else {
-      y = d * (alto + 24); s = 1; luz = 1; op = Math.max(0, 1 + d * 0.8);
-    }
-    el.style.transition = arrastando ? "none" : "";
-    el.style.transform = `translate3d(0, ${y}px, 0) scale(${s})`;
-    el.style.opacity = op;
-    el.style.setProperty("--luz", luz);
-    el.style.zIndex = String(100 - Math.round(Math.abs(d) * 10) - (d < 0 ? 50 : 0));
-  }
-  function posicionar(t = 0, arrastando = false) {
-    alto = deck.clientHeight - VISIVEIS * PEEK;
-    deck.style.setProperty("--alto", alto + "px");
+  const N = cartas.length, PEEK = 14, ESCALA = 0.055, VISIVEIS = 3;
+  const MOLA = { rigidez: 340, amortecimento: 32 }; // quase crítica: chega rápido, sem quicar demais
+  const reduzir = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let pos = Math.max(0, grupos.findIndex((g) => g.id === cartaoAberto)), vel = 0, alvo = pos, atual = pos, alto = 400, quadro = null;
+  const arte = cartas.map((el) => $(".d-arte", el));
+  function desenhar() {
     cartas.forEach((el, k) => {
-      const d = k - atual - t;
-      pose(el, d, arrastando);
-      const frente = k === atual;
-      el.classList.toggle("frente", frente);
-      el.setAttribute("aria-hidden", String(!frente));
-      $$("a, button", el).forEach((x) => { x.tabIndex = frente ? 0 : -1; });
+      const d = k - pos;
+      let y, s, rx = 0, op = 1, luz = 1;
+      if (d >= 0) {
+        const dd = Math.min(d, VISIVEIS);
+        y = dd * PEEK; s = 1 - dd * ESCALA; luz = 1 - dd * 0.16;
+        if (d > VISIVEIS) op = Math.max(0, 1 - (d - VISIVEIS));
+      } else {
+        // Saindo por cima: sobe, cresce um pouco e inclina o topo para trás, como uma carta jogada para fora da mesa.
+        const t = -d;
+        y = -t * (alto + 24); s = 1 + t * 0.03; rx = t * 8; op = t < 0.6 ? 1 : Math.max(0, 1 - (t - 0.6) / 0.4);
+      }
+      el.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0) rotateX(${rx.toFixed(2)}deg) scale(${s.toFixed(4)})`;
+      el.style.opacity = op.toFixed(3);
+      el.style.setProperty("--luz", luz.toFixed(3));
+      el.style.zIndex = String(1000 - Math.round(Math.abs(d) * 100) - (d < -0.5 ? 500 : 0));
+      // Paralaxe: a arte anda mais devagar que o cartão.
+      arte[k].style.backgroundPosition = `center, center ${(30 + Math.max(-1, Math.min(1, d)) * 18).toFixed(1)}%, center`;
     });
-    pontos.forEach((b, k) => b.setAttribute("aria-selected", String(k === atual)));
+    const k = Math.max(0, Math.min(N - 1, Math.round(pos)));
+    if (k !== atual) {
+      atual = k; cartaoAberto = grupos[k].id;
+      if (arrastando) navigator.vibrate?.(6);
+    }
+    cartas.forEach((el, i) => {
+      const frente = i === atual;
+      if (el.classList.contains("frente") !== frente) {
+        el.classList.toggle("frente", frente);
+        el.setAttribute("aria-hidden", String(!frente));
+        $$("a, button", el).forEach((x) => { x.tabIndex = frente ? 0 : -1; });
+      }
+    });
+    pontos.forEach((b, i) => b.setAttribute("aria-selected", String(i === atual)));
   }
-  function ir(k) {
-    atual = Math.max(0, Math.min(N - 1, k));
-    cartaoAberto = grupos[atual].id;
-    posicionar();
+  // Mola amortecida, integrada em passos fixos de 1/240 s para ficar estável em qualquer taxa de quadros.
+  let ultimo = 0;
+  function passo(agora) {
+    const dt = Math.min(0.05, (agora - (ultimo || agora)) / 1000); ultimo = agora;
+    let resto = dt;
+    while (resto > 0) {
+      const h = Math.min(resto, 1 / 240);
+      const forca = -MOLA.rigidez * (pos - alvo) - MOLA.amortecimento * vel;
+      vel += forca * h; pos += vel * h; resto -= h;
+    }
+    if (Math.abs(pos - alvo) < 0.0005 && Math.abs(vel) < 0.005) { pos = alvo; vel = 0; desenhar(); quadro = null; ultimo = 0; return; }
+    desenhar();
+    quadro = requestAnimationFrame(passo);
   }
-  // Arrasto: só o cartão da frente responde. Um toque curto continua abrindo a linha tocada.
-  let y0 = null, t0 = 0, dy = 0, arrastou = false;
+  const animar = () => { if (reduzir) { pos = alvo; vel = 0; return desenhar(); } if (!quadro) { ultimo = 0; quadro = requestAnimationFrame(passo); } };
+  const parar = () => { if (quadro) cancelAnimationFrame(quadro); quadro = null; ultimo = 0; };
+  function ir(k) { alvo = Math.max(0, Math.min(N - 1, k)); animar(); }
+  function medir() { alto = deck.clientHeight - VISIVEIS * PEEK; deck.style.setProperty("--alto", alto + "px"); desenhar(); }
+
+  // Arrasto: o cartão segue o dedo 1:1; nas pontas resiste como elástico.
+  const elastico = (x) => (x * 0.55) / (1 + Math.abs(x) * 2.2);
+  let arrastando = false, y0 = null, pos0 = 0, amostras = [], moveu = false;
   deck.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest(".dcard.frente")) return;
-    y0 = e.clientY; t0 = performance.now(); dy = 0; arrastou = false;
+    if (!e.target.closest(".dcard.frente") || e.button > 0) return;
+    parar();
+    y0 = e.clientY; pos0 = pos; moveu = false; amostras = [[performance.now(), pos]];
   });
   deck.addEventListener("pointermove", (e) => {
     if (y0 == null) return;
-    dy = e.clientY - y0;
-    if (!arrastou && Math.abs(dy) > 8) { arrastou = true; deck.setPointerCapture?.(e.pointerId); }
-    if (!arrastou) return;
-    let t = -dy / alto;
-    // Nas pontas o cartão resiste (elástico).
-    if ((atual === N - 1 && t > 0) || (atual === 0 && t < 0)) t *= 0.25;
-    posicionar(Math.max(-1, Math.min(1, t)), true);
+    const dy = e.clientY - y0;
+    if (!moveu && Math.abs(dy) > 6) { moveu = true; arrastando = true; deck.setPointerCapture?.(e.pointerId); deck.classList.add("arrastando"); }
+    if (!moveu) return;
+    let p = pos0 - dy / alto;
+    if (p < 0) p = -elastico(-p);
+    if (p > N - 1) p = N - 1 + elastico(p - (N - 1));
+    pos = p;
+    const agora = performance.now();
+    amostras.push([agora, pos]); while (amostras.length > 2 && agora - amostras[0][0] > 90) amostras.shift();
+    desenhar();
   });
   const soltar = () => {
     if (y0 == null) return;
-    const vel = dy / Math.max(1, performance.now() - t0); // px por ms
-    y0 = null;
-    if (!arrastou) return;
-    const passou = Math.abs(dy) > alto * 0.22 || (Math.abs(vel) > 0.5 && Math.abs(dy) > 40);
-    ir(passou ? atual + (dy < 0 ? 1 : -1) : atual);
+    y0 = null; deck.classList.remove("arrastando");
+    if (!moveu) return;
+    arrastando = false;
+    // Velocidade dos últimos ~90 ms, em cartões por segundo.
+    const [ta, pa] = amostras[0], [tb, pb] = amostras[amostras.length - 1];
+    vel = tb > ta ? ((pb - pa) / (tb - ta)) * 1000 : 0;
+    // Projeta onde o gesto pararia e escolhe o cartão: no máximo um por gesto, como num baralho.
+    const projetado = pos + vel * 0.12;
+    const base = Math.round(pos0);
+    alvo = Math.max(0, Math.min(N - 1, Math.max(base - 1, Math.min(base + 1, Math.round(projetado)))));
+    animar();
   };
   deck.addEventListener("pointerup", soltar);
   deck.addEventListener("pointercancel", soltar);
+  deck.addEventListener("lostpointercapture", soltar);
   // Depois de um arrasto, o clique que o navegador dispara não abre a linha.
-  deck.addEventListener("click", (e) => { if (arrastou) { e.preventDefault(); e.stopPropagation(); arrastou = false; } }, true);
+  deck.addEventListener("click", (e) => { if (moveu) { e.preventDefault(); e.stopPropagation(); moveu = false; } }, true);
   let rodaTrava = 0;
   deck.addEventListener("wheel", (e) => {
     e.preventDefault();
     const agora = Date.now();
-    if (agora - rodaTrava < 450 || Math.abs(e.deltaY) < 12) return;
-    rodaTrava = agora; ir(atual + (e.deltaY > 0 ? 1 : -1));
+    if (agora - rodaTrava < 420 || Math.abs(e.deltaY) < 10) return;
+    rodaTrava = agora; ir(alvo + (e.deltaY > 0 ? 1 : -1));
   }, { passive: false });
   deck.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown" || e.key === "PageDown") { e.preventDefault(); ir(atual + 1); }
-    if (e.key === "ArrowUp" || e.key === "PageUp") { e.preventDefault(); ir(atual - 1); }
+    if (e.key === "ArrowDown" || e.key === "PageDown") { e.preventDefault(); ir(alvo + 1); }
+    if (e.key === "ArrowUp" || e.key === "PageUp") { e.preventDefault(); ir(alvo - 1); }
   });
   pontos.forEach((b) => b.addEventListener("click", () => ir(+b.dataset.ir)));
+  const posicionar = medir;
 
   // A tela não rola: o carrossel ocupa o espaço entre o título e a barra de abas.
   const fixo = $(".inicio-fixo");
@@ -290,7 +326,6 @@ async function telaInicio() {
   ajustarAltura();
   window.addEventListener("resize", ajustarAltura);
   posicionar();
-  requestAnimationFrame(() => deck.classList.add("animar"));
   new ResizeObserver(() => posicionar()).observe(deck);
   $$("[data-pers]", deck).forEach((b) => b.addEventListener("click", () => personalizarCartao(grupos.find((g) => g.id === b.dataset.pers))));
   $("#ordenar").addEventListener("click", () => ordenarCartoes(grupos));

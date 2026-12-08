@@ -822,7 +822,7 @@ body.no-inicio main { padding-bottom: 0; }
 .deck-pontos button { width: 16px; height: 28px; min-height: 0; padding: 0; background: none; border: 0; display: grid; place-items: center; }
 .deck-pontos i { display: block; width: 8px; height: 8px; border-radius: 4px; background: #cfc2b0; transition: height .3s cubic-bezier(.2,.8,.2,1), background .3s; }
 .deck-pontos [aria-selected="true"] i { height: 24px; background: var(--cor); }
-.deck { position: relative; min-height: 0; touch-action: none; outline: none; isolation: isolate; clip-path: inset(0 -24px -40px -24px); }
+.deck { position: relative; min-height: 0; touch-action: none; outline: none; isolation: isolate; perspective: 1400px; perspective-origin: 50% 0%; cursor: grab; clip-path: inset(0 -24px -40px -24px); }
 .dcard { position: absolute; left: 0; right: 0; top: 0; height: var(--alto, 420px); border-radius: 24px; overflow: hidden; transform-origin: 50% 100%;
   display: flex; flex-direction: column; background: #fbf7f1; box-shadow: 0 10px 28px -12px rgba(17,17,17,.45), 0 0 0 1px rgba(17,17,17,.06); will-change: transform; user-select: none; -webkit-user-select: none; }
 .dcard::after { content: ""; position: absolute; inset: 0; background: #111; opacity: calc((1 - var(--luz, 1)) * 1.6); pointer-events: none; transition: opacity .45s; }
@@ -854,3 +854,9 @@ body.no-inicio main { padding-bottom: 0; }
 .fl .fl-cor { width: 12px; height: 32px; border-radius: 6px; }
 .fl .fl-ordem .fl-ic-btn { color: var(--c-texto); }
 .folha.folha-alta { z-index: 300; }
+
+/* Acabamento do carrossel: sem transição CSS (a mola desenha cada quadro), sombra que acompanha a profundidade */
+.deck.arrastando { cursor: grabbing; }
+.dcard { backface-visibility: hidden; box-shadow: 0 calc(18px * var(--luz, 1)) calc(40px * var(--luz, 1)) -16px rgba(17,17,17,calc(.55 * var(--luz, 1))), 0 0 0 1px rgba(17,17,17,.06); }
+.dcard::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2; box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+.dcard::after { transition: none; }
