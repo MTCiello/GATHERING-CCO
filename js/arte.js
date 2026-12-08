@@ -1,6 +1,6 @@
 // Seletor de arte do Scryfall: busca a carta, lista todas as impressões (edição, número, ano, artista)
 // e deixa escolher a arte exata. Usado nos cards do Início, no contador de vida e na configuração da mesa.
-import { esc, $, $$ } from "./ui.js?v=202612081844";
+import { esc, $, $$ } from "./ui.js?v=202612081852";
 
 const API = "https://api.scryfall.com";
 

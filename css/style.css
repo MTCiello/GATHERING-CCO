@@ -165,19 +165,6 @@ body.em-jogo { overflow: hidden; overscroll-behavior: none; }
 .chip { background: rgba(0,0,0,.55); border-radius: 99px; padding: .05rem .45rem; font-size: .75rem; font-weight: 600; white-space: nowrap; }
 .chip.perigo { background: var(--erro); }
 .chip.ouro { background: var(--destaque); color: #14121a; }
-.acoes-painel { position: absolute; bottom: 6px; left: 0; right: 0; display: flex; justify-content: center; gap: .4rem; z-index: 3; }
-.acoes-painel button { background: rgba(0,0,0,.5); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 99px; padding: .3rem .7rem; font-size: .9rem; }
-.acoes-painel .passar { background: var(--destaque); color: #14121a; border-color: transparent; }
-.sobre { position: absolute; inset: 0; z-index: 4; background: rgba(15,13,20,.95); padding: .6rem .8rem; overflow-y: auto; font-size: .9rem; }
-.topo-sobre { display: flex; justify-content: space-between; align-items: center; margin-bottom: .4rem; gap: .5rem; }
-.topo-sobre > button, .linha-cont button { background: var(--superficie2); color: var(--texto); border: 1px solid var(--borda); }
-.linha-cont { display: grid; grid-template-columns: 1fr 2.4rem 2.4rem 2.4rem; align-items: center; gap: .3rem; padding: .2rem 0; border-bottom: 1px solid var(--borda); }
-.linha-cont b { text-align: center; font-size: 1.1rem; }
-.linha-cont button { padding: .3rem 0; font-size: 1.1rem; }
-.toggles, .grade-botoes { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0; }
-.toggles button, .grade-botoes button { background: var(--superficie2); color: var(--texto); border: 1px solid var(--borda); }
-.toggles button.on, .abas-folha button.on { background: var(--destaque); color: #14121a; }
-.grade-botoes .perigo-btn { border-color: var(--erro); color: var(--erro); }
 .centro { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; display: flex; gap: .3rem; align-items: center; }
 #relogio { background: #14121a; color: var(--texto); border: 2px solid var(--destaque); border-radius: 99px; padding: .35rem 1rem; font-variant-numeric: tabular-nums; font-size: 1.1rem; display: flex; flex-direction: column; line-height: 1.1; }
 #relogio small { font-size: .65rem; color: var(--suave); font-weight: 500; }
@@ -185,7 +172,7 @@ body.em-jogo { overflow: hidden; overscroll-behavior: none; }
 #relogio.acabou { background: var(--erro); color: #fff; border-color: var(--erro); }
 #menu-mesa { background: #14121a; color: var(--texto); border: 2px solid var(--borda); border-radius: 50%; width: 2.6rem; height: 2.6rem; padding: 0; }
 .folha { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.6); display: grid; place-items: end center; }
-.folha[hidden], .sorteio[hidden], .sobre[hidden] { display: none; }
+.folha[hidden], .sorteio[hidden] { display: none; }
 .busca-arte { display: flex; gap: .4rem; margin: .5rem 0; }
 .busca-arte input { flex: 1; min-width: 0; }
 .artes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
@@ -351,7 +338,6 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 @media (min-width: 561px) { .linha-j { grid-template-columns: 2.6rem 1fr 1.4fr; } }
 @media (max-width: 560px) { .linha-j .campo-arte { grid-column: 1 / 3; } }
 .fundo-atual { height: 96px; border-radius: 8px; background: center / cover no-repeat; margin: 8px 0; }
-.sobre .largo { width: 100%; }
 
 /* ---------- Mesa no estilo Lifetap ---------- */
 .mesa-jogo { gap: 6px; padding: 6px; padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: max(6px, env(safe-area-inset-bottom)); background: #000; }
@@ -384,15 +370,8 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .rot .mini i { font-style: normal; font-size: .6rem; margin-left: 2px; color: #ffd0b0; }
 .rot .mini.on { border-color: #FB6900; }
 .rot .mini.perigo span { background: #F70B17; }
-.rot .canto { position: absolute; top: 8px; z-index: 3; width: 40px; height: 40px; min-height: 0; padding: 8px; border-radius: 50%; background: rgba(0,0,0,.4); color: #fff; border: 0; }
-.rot .canto svg, .rot .passar svg { width: 100%; height: 100%; }
-.rot .canto.esq { left: 8px; }
-.rot .canto.dir { right: 8px; }
 .rot .passar { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: flex; align-items: center; gap: 6px; padding: 0 12px; height: 40px; min-height: 0; border-radius: 999px;
   background: #FB6900; color: #111; border: 0; font-weight: 800; font-size: .85rem; }
-.rot .passar svg { width: 18px; height: 18px; }
-.rot .passar[hidden] { display: none; }
-.rot .sobre { z-index: 6; }
 .barra-mesa { display: flex; justify-content: space-around; align-items: center; padding: 2px 4px; min-height: 56px; }
 .barra-mesa button { width: 48px; height: 48px; min-height: 0; padding: 10px; border-radius: 50%; background: transparent; color: #f3ece2; border: 0; }
 .barra-mesa button svg { width: 100%; height: 100%; }
@@ -516,14 +495,9 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
   .radial.aberto #relogio { transform: translate(-50%, -50%) scale(1.06); }
 }
 /* Frente a frente: o lado de cima de cada painel aponta para o relógio, então os botões ficam na borda de fora. */
-.mesa-jogo.pontas .rot .canto { top: auto; bottom: 8px; width: 36px; height: 36px; padding: 7px; }
 .mesa-jogo.pontas .rot .minis { bottom: 52px; }
-.mesa-jogo.pontas .rot .passar { left: 50%; right: auto; transform: translateX(-50%); bottom: 6px; }
 .mesa-jogo.pontas .rot .info { padding-bottom: 116px; padding-top: 24px; }
-@container (max-width: 170px) { .rot .passar .ptxt { display: none; } .rot .passar { width: 40px; padding: 0; justify-content: center; } }
 /* Painel limpo: só − vida + e o nome. Tocar no nome mostra dano de comandante, marcadores e arte. */
-.rot .canto, .rot .minis, .rot .passar { display: none !important; }
-.painel.extras .rot .canto, .painel.modo-cmd .rot .canto { display: block !important; }
 .painel.extras .rot .minis, .painel.modo-cmd .rot .minis { display: grid !important; }
 .mesa-jogo .rot .info { padding-bottom: 0 !important; padding-top: 0 !important; }
 .painel.extras .rot .info { padding-bottom: 64px !important; }
@@ -535,7 +509,6 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .painel.extras .rot .nomej i { opacity: 1; color: #FB6900; }
 .mesa-jogo .painel.da-vez { box-shadow: inset 0 0 0 3px #FB6900; }
 .mesa-jogo .rot .info { z-index: 3; }
-.mesa-jogo .rot .canto { top: auto; bottom: 8px; width: 36px; height: 36px; padding: 7px; }
 .mesa-jogo .rot .minis { bottom: 50px; }
 .mesa-jogo .painel.extras .rot .info, .mesa-jogo .painel.modo-cmd .rot .info { padding-bottom: 112px !important; }
 .mesa-jogo.laterais .rot .minis { grid-template-rows: auto; bottom: 48px; }
@@ -595,7 +568,6 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 /* Janelas sempre por cima do relógio central */
 .mesa-jogo .folha { z-index: 50; }
 .mesa-jogo .sorteio { z-index: 50; }
-.mesa-jogo .painel:has(.sobre:not([hidden])) { z-index: 30; }
 .mesa-jogo .sorteio > div { background: #111111; }
 @media (orientation: landscape) {
   .jp.g0, .jp.g180 { width: min(92vw, 640px); max-height: 94vh; padding: 12px; }
@@ -648,7 +620,6 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .mesa-jogo .rot .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 100%; }
 .mesa-jogo .rot .chips:empty { display: none; }
 .mesa-jogo .rot .chip { font-size: .7rem; padding: 2px 8px; }
-.mesa-jogo .rot .canto, .mesa-jogo .rot .passar { display: none !important; }
 
 /* Cartão do jogador: creme, virado para quem senta */
 .jp { padding: 16px; }

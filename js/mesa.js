@@ -2,10 +2,10 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081844";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081844";
-import { rolarDado, jogarMoeda, iconeDado } from "./rolagem.js?v=202612081844";
-import { FORMATOS } from "./formatos.js?v=202612081844";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081852";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081852";
+import { rolarDado, jogarMoeda, iconeDado } from "./rolagem.js?v=202612081852";
+import { FORMATOS } from "./formatos.js?v=202612081852";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -176,10 +176,6 @@ function jogo(main, ctx, st) {
         <div class="arte" aria-hidden="true"></div>
         <button class="menos" aria-label="Tirar"></button><button class="mais" aria-label="Pôr"></button>
         <div class="info"></div>
-        <button class="canto esq" data-abrir="cont" aria-label="Contadores">${svg("cont")}</button>
-        <button class="canto dir" data-abrir="fundo" aria-label="Arte do painel">${svg("arte")}</button>
-        <button class="passar" data-abrir="passar" hidden aria-label="Passar o turno"><span class="ptxt">Passar</span>${svg("passar")}</button>
-        <div class="sobre" hidden></div>
       </div></div>`; }).join("")}
     <div class="centro" style="top:${costura(lay)}%">
       <div class="radial" id="radial">
@@ -248,7 +244,6 @@ function jogo(main, ctx, st) {
         }).join("")}</div>
         <div class="chips">${chips.join("")}</div>`;
     $(".info", p).classList.toggle("eliminado", j.eliminado);
-    $(".passar", p).hidden = st.vez !== i || j.eliminado;
   }
   function pintar() {
     st.jogadores.forEach((_, i) => pintarPainel(i));
@@ -306,11 +301,6 @@ function jogo(main, ctx, st) {
   st.jogadores.forEach((_, i) => {
     const p = $(`.painel[data-i="${i}"]`);
     ligarToques(p, i);
-    $$("[data-abrir]", p).forEach((b) => b.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (b.dataset.abrir === "passar") return passarTurno();
-      abrirSobre(i, b.dataset.abrir);
-    }));
     $(".info", p).addEventListener("click", (e) => {
       if (e.target.closest("[data-extras]")) { e.stopPropagation(); return abrirJogador(i, "cont"); }
       const b = e.target.closest(".mini"); if (!b) return;
@@ -322,94 +312,6 @@ function jogo(main, ctx, st) {
   });
   window.addEventListener("pointerup", pararTodos);
   window.addEventListener("blur", pararTodos);
-
-  // ---- Janelas dentro do painel (viradas para quem está sentado ali) ----
-  function abrirSobre(i, tipo) {
-    const p = $(`.painel[data-i="${i}"]`);
-    const caixa = $(".sobre", p);
-    const j = st.jogadores[i];
-    const linha = (rotulo, valor, chave, extra = "") => `<div class="linha-cont">
-      <span>${rotulo}</span><button data-m="${chave}" data-d="-1">−</button><b>${valor}</b><button data-m="${chave}" data-d="1">+</button>${extra}</div>`;
-    const render = () => {
-      if (tipo === "fundo") return renderFundo();
-      if (tipo === "cmd") {
-        const fontes = [];
-        st.jogadores.forEach((o, k) => {
-          if (k === i) return;
-          fontes.push([String(k), o.nome]);
-          if (o.parceiro) fontes.push([k + "b", o.nome + " (parceiro)"]);
-        });
-        caixa.innerHTML = `<div class="topo-sobre"><b>⚔️ Dano de comandante recebido</b><button data-fechar>✕</button></div>
-          ${fontes.map(([k, nm]) => linha(esc(nm), j.cmd[k] || 0, "cmd:" + k)).join("")}
-          <label class="check"><input type="checkbox" data-parceiro ${j.parceiro ? "checked" : ""}> Eu tenho comandante parceiro</label>
-          <p class="suave">21 de um mesmo comandante elimina. ${st.cmdVida ? "Também tira vida." : "Não mexe na vida."}</p>`;
-      } else {
-        caixa.innerHTML = `<div class="topo-sobre"><b>✚ Contadores</b><button data-fechar>✕</button></div>
-          ${CONTADORES.map(([k, ic, nm]) => linha(`${ic} ${nm}`, j.cont[k] || 0, "cont:" + k)).join("")}
-          <div class="toggles">
-            <button data-tg="monarca" class="${st.monarca === i ? "on" : ""}">👑 Monarca</button>
-            <button data-tg="iniciativa" class="${st.iniciativa === i ? "on" : ""}">🏰 Iniciativa</button>
-            <button data-tg="bencao" class="${j.bencao ? "on" : ""}">🏙️ Bênção da cidade</button>
-          </div>
-          <label class="check"><input type="checkbox" data-parceiro ${j.parceiro ? "checked" : ""}> Tenho comandante parceiro (aparece uma miniatura a mais nos outros)</label>
-          <p class="suave">Dano de comandante: toque na miniatura de quem bateu e use + e −. Toque em "eu" para voltar à vida.</p>`;
-      }
-      $("[data-fechar]", caixa).addEventListener("click", () => { caixa.hidden = true; pintarPainel(i); });
-      $$("[data-m]", caixa).forEach((b) => b.addEventListener("click", () => {
-        const [grupo, k] = b.dataset.m.split(":");
-        let d = +b.dataset.d;
-        if (grupo === "cont" && k === "imposto") d *= 2;
-        marcar();
-        if (grupo === "cmd") {
-          const novo = Math.max(0, (j.cmd[k] || 0) + d);
-          const real = novo - (j.cmd[k] || 0);
-          j.cmd[k] = novo;
-          if (st.cmdVida) j.vida -= real;
-          if (real) registrar(`${j.nome}: ${real > 0 ? "+" : ""}${real} de dano de comandante de ${st.jogadores[+k.replace("b", "")].nome}`);
-        } else {
-          j.cont[k] = Math.max(0, (j.cont[k] || 0) + d);
-        }
-        verificarEliminacao(j);
-        salvar(); render();
-      }));
-      $("[data-parceiro]", caixa)?.addEventListener("change", (e) => {
-        // O parceiro pertence a quem é dono do comandante, não a quem recebe dano: marca nos outros painéis também.
-        j.parceiro = e.target.checked; salvar(); pintar(); render();
-      });
-      $$("[data-tg]", caixa).forEach((b) => b.addEventListener("click", () => {
-        marcar();
-        const k = b.dataset.tg;
-        if (k === "bencao") j.bencao = !j.bencao;
-        else {
-          st[k] = st[k] === i ? null : i;
-          if (st[k] === i) registrar(`${j.nome} ${k === "monarca" ? "virou o monarca" : "pegou a iniciativa"}`);
-        }
-        salvar(); render();
-      }));
-    };
-    // Fundo: mostra a arte atual e abre o seletor completo (carta, edição, número).
-    const renderFundo = () => {
-      caixa.innerHTML = `<div class="topo-sobre"><b>Fundo de ${esc(j.nome)}</b><button data-fechar aria-label="Fechar">✕</button></div>
-        <div class="fundo-atual" style="${j.arte ? `background-image:url('${esc(j.arte)}')` : `background:${esc(j.cor)}`}"></div>
-        <p class="suave">${j.arte ? esc(legendaDaArte(j.arteInfo || j.carta) || "Arte escolhida") : "Sem arte, só a cor."}</p>
-        <button data-escolher class="largo">Escolher arte e edição</button>
-        <div class="linha-fundo">
-          <label>Cor <input type="color" data-cor value="${esc(j.cor)}"></label>
-          <button data-sem ${j.arte ? "" : "disabled"}>Tirar imagem</button>
-        </div>`;
-      $("[data-fechar]", caixa).addEventListener("click", () => { caixa.hidden = true; pintarPainel(i); });
-      $("[data-escolher]", caixa).addEventListener("click", async () => {
-        const a = await escolherArte({ titulo: "Arte de " + j.nome, atual: j.arteInfo || j.carta });
-        if (!a) return;
-        j.arte = a.arte; j.carta = a.carta; j.arteInfo = a;
-        salvar(); pintarPainel(i); renderFundo();
-      });
-      $("[data-cor]", caixa).addEventListener("input", (e) => { j.cor = e.target.value; salvar(); pintarPainel(i); });
-      $("[data-sem]", caixa).addEventListener("click", () => { j.arte = null; j.arteInfo = null; salvar(); pintarPainel(i); renderFundo(); });
-    };
-    render();
-    caixa.hidden = false;
-  }
 
   // ---- Cartão do jogador (como o Lifetap): abas Jogador e Contadores, virado para quem senta ali ----
   // Contadores: dano de comandante no mapa da mesa + marcadores. Toque soma, segurar tira.
@@ -567,7 +469,7 @@ function jogo(main, ctx, st) {
   };
   $("#relogio").addEventListener("click", (e) => { e.stopPropagation(); menuRadial(!radial.classList.contains("aberto")); });
   document.addEventListener("pointerdown", (e) => {
-    if (!radial.isConnected || radial.contains(e.target) || e.target.closest(".folha, .sobre, .jp-fundo, dialog, .sorteio")) return;
+    if (!radial.isConnected || radial.contains(e.target) || e.target.closest(".folha, .jp-fundo, dialog, .sorteio")) return;
     menuRadial(false);
   }, true);
 
