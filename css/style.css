@@ -521,3 +521,22 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .mesa-jogo.pontas .rot .passar { left: 50%; right: auto; transform: translateX(-50%); bottom: 6px; }
 .mesa-jogo.pontas .rot .info { padding-bottom: 116px; padding-top: 24px; }
 @container (max-width: 170px) { .rot .passar .ptxt { display: none; } .rot .passar { width: 40px; padding: 0; justify-content: center; } }
+/* Painel limpo: só − vida + e o nome. Tocar no nome mostra dano de comandante, marcadores e arte. */
+.rot .canto, .rot .minis, .rot .passar { display: none !important; }
+.painel.extras .rot .canto, .painel.modo-cmd .rot .canto { display: block !important; }
+.painel.extras .rot .minis, .painel.modo-cmd .rot .minis { display: grid !important; }
+.mesa-jogo .rot .info { padding-bottom: 0 !important; padding-top: 0 !important; }
+.painel.extras .rot .info { padding-bottom: 64px !important; }
+.mesa-jogo.pontas .painel.extras .rot .info { padding-bottom: 116px !important; }
+.rot .nomej { pointer-events: auto; position: relative; z-index: 4; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px;
+  background: transparent; border: 0; color: #fff; border-radius: 999px; cursor: pointer; }
+.rot .nomej i { font-style: normal; font-size: .7em; letter-spacing: 1px; opacity: .6; }
+.painel.extras .rot .nomej { background: rgba(0,0,0,.45); }
+.painel.extras .rot .nomej i { opacity: 1; color: #FB6900; }
+.mesa-jogo .painel.da-vez { box-shadow: inset 0 0 0 3px #FB6900; }
+.mesa-jogo .rot .info { z-index: 3; }
+.mesa-jogo .rot .canto { top: auto; bottom: 8px; width: 36px; height: 36px; padding: 7px; }
+.mesa-jogo .rot .minis { bottom: 50px; }
+.mesa-jogo .painel.extras .rot .info, .mesa-jogo .painel.modo-cmd .rot .info { padding-bottom: 112px !important; }
+.mesa-jogo.laterais .rot .minis { grid-template-rows: auto; bottom: 48px; }
+.mesa-jogo.laterais .painel.extras .rot .info, .mesa-jogo.laterais .painel.modo-cmd .rot .info { padding-bottom: 84px !important; }

@@ -2,9 +2,9 @@
 // Toque no lado esquerdo tira vida, no direito põe; segurar acelera de 10 em 10.
 // Cada painel tem dano de comandante (com parceiro) e contadores; o centro tem tempo, turnos, dados e menu.
 // O estado fica salvo no aparelho: se o navegador fechar, a partida continua. Não conta para o competitivo.
-import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081625";
-import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081625";
-import { FORMATOS } from "./formatos.js?v=202612081625";
+import { esc, $, $$, acao, aviso } from "./ui.js?v=202612081632";
+import { escolherArte, ligarSugestoes, urlDaArte, legendaDaArte } from "./arte.js?v=202612081632";
+import { FORMATOS } from "./formatos.js?v=202612081632";
 
 const CHAVE = "gcco:mesa";
 const CHAVE_CFG = "gcco:mesa-cfg";
@@ -93,8 +93,8 @@ export async function telaMesa(main, ctx) {
           ${[45, 60, 75, 90, 120].map((m) => `<option value="${m}" ${String(cfg.modoTempo) === String(m) ? "selected" : ""}>Regressivo de ${m} min</option>`).join("")}</select></label>
       </div>
       <label>Onde as pessoas sentam <select name="posicao">
-        <option value="pontas" ${cfg.posicao !== "laterais" ? "selected" : ""}>Nas duas pontas do celular (frente a frente)</option>
-        <option value="laterais" ${cfg.posicao === "laterais" ? "selected" : ""}>Dos lados do celular deitado</option></select></label>
+        <option value="laterais" ${cfg.posicao !== "pontas" ? "selected" : ""}>Dos lados do celular deitado</option>
+        <option value="pontas" ${cfg.posicao === "pontas" ? "selected" : ""}>Nas duas pontas do celular (frente a frente)</option></select></label>
       <label class="check"><input type="checkbox" name="sortear" ${cfg.sortear === false ? "" : "checked"}> Sortear quem começa</label>
       <label class="check"><input type="checkbox" name="cmdVida" ${cfg.cmdVida === false ? "" : "checked"}> Dano de comandante também tira vida</label>
       <h3>Jogadores</h3>
@@ -196,10 +196,10 @@ function jogo(main, ctx, st) {
     if (!morto && j.eliminado) { j.eliminado = false; j.eliminadoNoTurno = null; }
   };
 
-  const lateral = st.posicao === "laterais";
+  const lateral = st.posicao !== "pontas";
   const lay = (lateral ? LUGARES : PONTAS)[n];
   // Itens do menu em volta do relógio, em sentido horário a partir do topo.
-  const RADIAL = [["opcoes", "menu", "Opções"], ["desfazer", "desfazer", "Desfazer"], ["pausar", "pausa", "Pausar"],
+  const RADIAL = [["passar", "passar", "Passar o turno"], ["opcoes", "menu", "Opções"], ["desfazer", "desfazer", "Desfazer"], ["pausar", "pausa", "Pausar"],
     ["dados", "dado", "Dados e moeda"], ["sortear", "alvo", "Sortear jogador"], ["historico", "hist", "Histórico"]];
   main.innerHTML = `<div class="mesa-jogo n${n} ${lateral ? "laterais" : "pontas"}" style="grid-template-rows:${lay.linhas};grid-template-columns:repeat(${lay.cols},1fr)">
     ${st.jogadores.map((_, i) => { const [r, c, span, giro] = lay.l[i]; return `<div class="painel" data-i="${i}" style="grid-area:${r} / ${c} / ${r + 1} / ${c + span}">
@@ -214,7 +214,7 @@ function jogo(main, ctx, st) {
       </div></div>`; }).join("")}
     <div class="centro" style="top:${costura(lay)}%">
       <div class="radial" id="radial">
-        ${RADIAL.map(([a, ic, rot], k) => `<button class="r-item" data-r="${a}" aria-label="${rot}" title="${rot}" style="--ang:${k * 60}deg;--k:${k}">${svg(ic)}</button>`).join("")}
+        ${RADIAL.map(([a, ic, rot], k) => `<button class="r-item" data-r="${a}" aria-label="${rot}" title="${rot}" style="--ang:${Math.round(k * 360 / RADIAL.length)}deg;--k:${k}">${svg(ic)}</button>`).join("")}
         <button id="relogio" aria-expanded="false" aria-label="Tempo de jogo. Tocar abre o menu">--:--</button>
       </div>
     </div>
@@ -240,6 +240,8 @@ function jogo(main, ctx, st) {
     if (st.monarca === i) chips.push(`<span class="chip">Monarca</span>`);
     if (st.iniciativa === i) chips.push(`<span class="chip">Iniciativa</span>`);
     if (j.bencao) chips.push(`<span class="chip">Bênção</span>`);
+    const maxCmd = danoCmd(j);
+    if (maxCmd && !p.classList.contains("extras")) chips.push(`<span class="chip ${maxCmd >= 15 ? "perigo" : ""}">Cmd ${maxCmd}</span>`);
     for (const [k, , nm] of CONTADORES) if (j.cont[k]) chips.push(`<span class="chip ${k === "veneno" && j.cont[k] >= 7 ? "perigo" : ""}">${nm.split(" ")[0]} ${j.cont[k]}</span>`);
     const inicial = st.mostrarInicial && st.inicial === i && st.turno === 1;
     const fonte = m != null ? st.jogadores[+m.replace("b", "")] : null;
@@ -249,7 +251,7 @@ function jogo(main, ctx, st) {
         <div class="nomej">Dano de ${esc(fonte.nome)}${m.endsWith("b") ? " (parceiro)" : ""}</div>` : `
         <div class="delta">${deltas[i] ? (deltas[i].v > 0 ? "+" : "") + deltas[i].v : ""}</div>
         <div class="linha-vida"><span class="bola">−</span><span class="vida">${j.eliminado ? "×" : j.vida}</span><span class="bola">+</span></div>
-        <div class="nomej">${esc(j.nome)}${inicial ? ` <span class="chip ouro">começa</span>` : ""}</div>
+        <button class="nomej" data-extras aria-expanded="${p.classList.contains("extras")}" aria-label="${esc(j.nome)}: dano de comandante, marcadores e arte">${esc(j.nome)}<i aria-hidden="true">•••</i></button>${inicial ? `<span class="chip ouro">começa</span>` : ""}
         <div class="chips">${chips.join("")}</div>`;
     $(".info", p).classList.toggle("eliminado", j.eliminado);
     // Miniaturas de dano de comandante: uma por jogador, com a arte dele. Tocar troca os botões para contar esse dano.
@@ -323,6 +325,13 @@ function jogo(main, ctx, st) {
       if (b.dataset.abrir === "passar") return passarTurno();
       abrirSobre(i, b.dataset.abrir);
     }));
+    $(".info", p).addEventListener("click", (e) => {
+      if (!e.target.closest("[data-extras]")) return;
+      e.stopPropagation();
+      p.classList.toggle("extras");
+      if (!p.classList.contains("extras")) modoCmd[i] = null;
+      pintarPainel(i);
+    });
     $(".minis", p).addEventListener("click", (e) => {
       const b = e.target.closest(".mini"); if (!b) return;
       e.stopPropagation();
@@ -553,6 +562,7 @@ function jogo(main, ctx, st) {
     const r = b.dataset.r;
     if (r === "desfazer") { desfazer(); return; } // fica aberto para desfazer várias vezes
     menuRadial(false);
+    if (r === "passar") passarTurno();
     if (r === "opcoes") abrirMenu("jogo");
     if (r === "historico") abrirMenu("historico");
     if (r === "dados") abrirMenu("dados");
