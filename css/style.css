@@ -170,6 +170,14 @@ body.em-jogo { overflow: hidden; overscroll-behavior: none; }
 #menu-mesa { background: #14121a; color: var(--texto); border: 2px solid var(--borda); border-radius: 50%; width: 2.6rem; height: 2.6rem; padding: 0; }
 .folha { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.6); display: grid; place-items: end center; }
 .folha[hidden], .sorteio[hidden], .sobre[hidden] { display: none; }
+.busca-arte { display: flex; gap: .4rem; margin: .5rem 0; }
+.busca-arte input { flex: 1; min-width: 0; }
+.artes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.arte-op { aspect-ratio: 4 / 3; min-height: 48px; border-radius: 6px; border: 2px solid transparent; background: center / cover no-repeat var(--superficie2); padding: 0; }
+.arte-op.on { border-color: var(--destaque); }
+.linha-fundo { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-top: .6rem; }
+.linha-fundo label { display: flex; align-items: center; gap: .4rem; }
+.linha-fundo button { background: var(--superficie2); color: var(--texto); border: 1px solid var(--borda); }
 .folha-caixa { background: var(--superficie); color: var(--texto); width: min(520px, 100%); max-height: 80vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 1rem; }
 .folha-caixa label { display: block; margin: .5rem 0; color: var(--suave); }
 .folha-caixa label.check { display: flex; gap: .5rem; align-items: center; color: var(--texto); }
