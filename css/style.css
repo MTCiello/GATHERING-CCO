@@ -677,3 +677,38 @@ dialog.seletor-arte { width: min(640px, 96vw); max-height: 92vh; overflow-y: aut
 .g-pontos { height: 28px; }
 .g-pers { grid-template-columns: repeat(3, 1fr); }
 .mesa-jogo .painel.da-vez { box-shadow: none; }
+
+/* ---------- Início fixo: só os cards se movem (Google Carteira) ---------- */
+body.no-inicio { overflow: hidden; overscroll-behavior: none; }
+body.no-inicio main { padding-bottom: 0; }
+.inicio-fixo { display: flex; flex-direction: column; height: calc(100dvh - var(--alto-fixo, 0px)); max-width: 480px; margin: 0 auto; }
+.inicio-cab { flex-shrink: 0; }
+.carteira3 { position: relative; flex: 1; min-height: 0; overflow: hidden; margin-bottom: 8px; }
+.wcard { position: absolute; left: 0; right: 0; top: 0; height: var(--alto, 420px); border-radius: 16px; overflow: hidden; color: var(--creme);
+  border-top: 4px solid var(--cor); background: var(--superficie); box-shadow: 0 -6px 18px -10px rgba(20,20,20,.5); will-change: transform; }
+.carteira3.animar .wcard { transition: transform .42s cubic-bezier(.2,.9,.25,1), height .42s cubic-bezier(.2,.9,.25,1); }
+@media (prefers-reduced-motion: reduce) { .carteira3.animar .wcard { transition: none; } }
+.wcard:not(.aberto) { height: 420px; }
+.w-topo { display: flex; flex-direction: column; justify-content: space-between; width: 100%; height: 272px; padding: 0; border: 0; border-radius: 0; text-align: left; text-transform: none; letter-spacing: 0;
+  font-weight: 400; font-size: 1rem; color: var(--creme);
+  background: linear-gradient(180deg, rgba(17,17,17,.55), rgba(17,17,17,.2) 45%, rgba(17,17,17,.85)), var(--arte, none) center 25% / cover no-repeat, var(--cor); }
+.wcard.aberto .w-topo { height: 184px; }
+.carteira3.animar .w-topo { transition: height .42s cubic-bezier(.2,.9,.25,1); }
+.w-resumo { display: none; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 16px; }
+.wcard.frente .w-resumo { display: flex; }
+.w-resumo small { display: block; font-size: .85rem; }
+.w-evento { display: none; padding: 0 16px 16px; }
+.wcard.aberto .w-evento { display: block; }
+.w-evento small { display: block; font-size: .85rem; }
+.w-evento b { display: block; font-size: 1.9rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.w-corpo { padding: 16px; color: var(--texto); }
+.wcard.no-fundo .fc-cab { padding-top: 6px; padding-bottom: 6px; }
+.wcard.no-fundo .fc-cab .foto { width: 32px; height: 32px; }
+.wcard.no-fundo .fc-cab b { font-size: 1rem; }
+.carteira3.animar .fc-cab .foto { transition: width .3s, height .3s; }
+.wcard:not(.aberto) { height: 272px; }
+.wcard.aberto .w-topo { height: 150px; }
+.wcard .w-evento b { font-size: 1.6rem; }
+.wcard .w-corpo { padding: 12px 16px; }
+.wcard .fc-duas { margin-bottom: 12px; }
+.wcard .fc-links { margin-top: 4px; }

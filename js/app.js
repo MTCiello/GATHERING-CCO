@@ -1,13 +1,13 @@
 // GATHERING CCÓ: roteador e telas.
-import * as D from "./dados.js?v=202612081708";
-import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081708";
-import * as R from "./regras.js?v=202612081708";
-import * as P from "./pareamento.js?v=202612081708";
-import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081708";
-import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081708";
-import { escolherArte, urlDaArte, legendaDaArte } from "./arte.js?v=202612081708";
-import { telaMesa, pararMesa } from "./mesa.js?v=202612081708";
-import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081708";
+import * as D from "./dados.js?v=202612081716";
+import { FORMATOS, PAREAMENTOS, PONTOS } from "./formatos.js?v=202612081716";
+import * as R from "./regras.js?v=202612081716";
+import * as P from "./pareamento.js?v=202612081716";
+import { esc, $, $$, dataBR, pct, acao, dialogo, aviso } from "./ui.js?v=202612081716";
+import { telaEu, avatar, formDeck, rodarValidacao, textoValidacao, ehLinkLiga } from "./perfil.js?v=202612081716";
+import { escolherArte, urlDaArte, legendaDaArte } from "./arte.js?v=202612081716";
+import { telaMesa, pararMesa } from "./mesa.js?v=202612081716";
+import { compartilharTexto, imagemPodio, baixar, csv } from "./compartilhar.js?v=202612081716";
 
 const main = $("#conteudo");
 let jogadores = {}; // id -> jogador
@@ -47,6 +47,7 @@ async function rotear() {
   clearInterval(cronometro); cronometro = null;
   if (h !== "#/mesa") pararMesa();
   marcarAba(h);
+  document.body.classList.toggle("no-inicio", /^#?\/?$/.test(h));
   topoDaRota(h);
   for (const [re, fn] of rotas) {
     const m = h.match(re);
@@ -161,56 +162,92 @@ async function telaInicio() {
   // O card da frente é o formato ao vivo; senão, o do evento mais próximo.
   const frente = cards.find((c) => c.vivo) || [...cards].filter((c) => c.prox?.data).sort((a, b) => a.prox.data.localeCompare(b.prox.data))[0] || cards[0];
   const cabeca = (c) => `<span class="fc-cab"><span class="foto" data-foto="${c.fk}"></span><b>${esc(c.f.nome)}</b>${c.selo}</span>`;
-  const aberto = cards.find((c) => c.fk === cartaoAberto);
-
-  if (!aberto) {
-    const ordem = [...cards.filter((c) => c !== frente), frente];
-    main.innerHTML = `
-      <h2 class="tit-tela">Seus formatos</h2><p class="sub-tela">Encontros de Magic em Chapecó</p>
-      <div class="pilha">
-        ${ordem.map((c) => c === frente ? `
-        <button class="fcard frente" data-abrir="${c.fk}" data-arte="${c.fk}">
-          ${cabeca(c)}
-          <span class="fc-rodape">
-            <span><small>Sua posição na liga</small><span class="fc-pos">${c.posTxt}</span>
-              <small>${c.vivo ? "Agora" : "Próximo evento"}</small><span class="fc-prox">${c.vivo ? esc(c.vivo.nome) : c.proxTxt}</span></span>
-            <span class="fc-seta" aria-hidden="true">${seta}</span>
-          </span>
-        </button>` : `
-        <button class="fcard fino" data-abrir="${c.fk}" data-arte="${c.fk}">${cabeca(c)}</button>`).join("")}
+  // Carteira: todos os cards ficam no mesmo lugar da tela e só mudam de posição (transform), como no Google Carteira.
+  // Fechado: pilha com o card da frente inteiro embaixo. Aberto: o card tocado sobe e abre; os outros descem e viram uma pilha baixa.
+  const ordem = [...cards.filter((c) => c !== frente), frente];
+  main.innerHTML = `
+    <div class="inicio-fixo">
+      <div class="inicio-cab"><h2 class="tit-tela">Seus formatos</h2><p class="sub-tela">Encontros de Magic em Chapecó</p></div>
+      <div class="carteira3" id="carteira">
+        ${ordem.map((c) => `
+        <article class="wcard" data-fk="${c.fk}" data-arte="${c.fk}">
+          <button class="w-topo" data-abrir="${c.fk}" aria-expanded="false" aria-label="${esc(c.f.nome)}">
+            ${cabeca(c)}
+            <span class="w-resumo">
+              <span><small>Sua posição na liga</small><span class="fc-pos">${c.posTxt}</span>
+                <small>${c.vivo ? "Agora" : "Próximo evento"}</small><span class="fc-prox">${c.vivo ? esc(c.vivo.nome) : c.proxTxt}</span></span>
+              <span class="fc-seta" aria-hidden="true">${seta}</span>
+            </span>
+            <span class="w-evento"><small>${c.vivo ? c.andamento : c.prox ? "Próximo evento" : esc(c.liga?.nome || "")}</small>
+              <b>${c.vivo ? esc(c.vivo.nome) : c.prox ? esc(c.prox.nome) : "Sem evento marcado"}</b></span>
+          </button>
+          <div class="w-corpo">
+            <div class="fc-duas"><div><small>Sua posição na liga</small><b>${c.posTxt}</b></div><div><small>Próximo evento</small><b>${c.proxTxt}</b></div></div>
+            <a class="btn-principal" href="${c.acao[0]}" tabindex="-1">${c.acao[1]} ${seta}</a>
+            <div class="fc-links"><a href="${c.ranking}" tabindex="-1">${icone("trofeu")} Ranking</a><a href="#/f/${c.fk}" tabindex="-1">${icone("livro")} Regras</a>
+              <button data-pers="${c.fk}" tabindex="-1">${icone("ajustes")} Personalizar</button></div>
+          </div>
+        </article>`).join("")}
       </div>
-      <p class="dica">${icone("camadas")} Toque em um formato para abrir.</p>
-      <div class="atalhos"><a href="#/jogadores">Jogadores</a><a href="#/regras">Como funciona</a></div>`;
-  } else {
-    const c = aberto;
-    main.innerHTML = `
-      <h2 class="tit-tela">Seus formatos</h2><p class="sub-tela">Encontros de Magic em Chapecó</p>
-      <article class="fcard aberto">
-        <button class="fc-arte" data-abrir="${c.fk}" data-arte="${c.fk}" aria-label="Fechar ${esc(c.f.nome)}">
-          ${cabeca(c)}
-          <span class="fc-evento"><small>${c.vivo ? c.andamento : c.prox ? "Próximo evento" : esc(c.liga?.nome || "")}</small>
-            <b>${c.vivo ? esc(c.vivo.nome) : c.prox ? esc(c.prox.nome) : "Sem evento marcado"}</b></span>
-        </button>
-        <div class="fc-corpo">
-          <div class="fc-duas"><div><small>Sua posição na liga</small><b>${c.posTxt}</b></div><div><small>Próximo evento</small><b>${c.proxTxt}</b></div></div>
-          <a class="btn-principal" href="${c.acao[0]}">${c.acao[1]} ${seta}</a>
-          <div class="fc-links"><a href="${c.ranking}">${icone("trofeu")} Ranking</a><a href="#/f/${c.fk}">${icone("livro")} Regras</a>
-            <button data-pers="${c.fk}">${icone("ajustes")} Personalizar</button></div>
-        </div>
-      </article>
-      <div class="secao-titulo"><h3>Outros formatos</h3><span class="mono suave">${String(cards.length - 1).padStart(2, "0")}</span></div>
-      <div class="faixas">${cards.filter((x) => x !== c).map((x) => `
-        <button class="faixa-f" data-abrir="${x.fk}" data-arte="${x.fk}" style="--cor:${x.cor}"><span class="ponto"></span><b>${esc(x.f.nome)}</b>${x.selo}<span aria-hidden="true">${icone("chevron")}</span></button>`).join("")}</div>`;
-  }
+    </div>`;
   cards.forEach((c) => {
     $$(`[data-arte="${c.fk}"]`).forEach((el) => { el.style.setProperty("--cor", c.cor); el.style.setProperty("--arte", arteScryfall(c.fundo)); });
     $$(`[data-foto="${c.fk}"]`).forEach((el) => el.style.setProperty("--foto", arteScryfall(c.foto)));
   });
-  $$("[data-abrir]").forEach((b) => b.addEventListener("click", () => {
+  const caixa = $("#carteira");
+  const els = $$(".wcard", caixa);
+  const PASSO = 76, TOPO_PILHA = 56, PASSO_PILHA = 40, FRENTE = 272;
+  function posicionar() {
+    const alto = caixa.clientHeight;
+    const n = els.length;
+    const aberto = els.find((el) => el.dataset.fk === cartaoAberto);
+    caixa.classList.toggle("tem-aberto", !!aberto);
+    if (!aberto) {
+      // Pilha: cada card mostra a faixa de cima; o último (frente) aparece inteiro.
+      const passo = Math.max(48, Math.min(PASSO, (alto - FRENTE) / Math.max(1, n - 1)));
+      els.forEach((el, k) => {
+        el.style.transform = `translateY(${k * passo}px)`;
+        el.style.zIndex = k + 1;
+        el.classList.toggle("frente", k === n - 1);
+        el.classList.remove("aberto", "no-fundo");
+        $(".w-topo", el).setAttribute("aria-expanded", "false");
+      });
+    } else {
+      const resto = els.filter((el) => el !== aberto);
+      const pilha = TOPO_PILHA + (resto.length - 1) * PASSO_PILHA;
+      const altoAberto = Math.max(320, alto - pilha - 16);
+      aberto.style.setProperty("--alto", altoAberto + "px");
+      aberto.style.transform = "translateY(0)";
+      aberto.style.zIndex = n + 1;
+      aberto.classList.add("aberto"); aberto.classList.remove("frente", "no-fundo");
+      $(".w-topo", aberto).setAttribute("aria-expanded", "true");
+      resto.forEach((el, k) => {
+        el.style.transform = `translateY(${alto - pilha + k * PASSO_PILHA}px)`;
+        el.style.zIndex = k + 1;
+        el.classList.add("no-fundo"); el.classList.remove("aberto", "frente");
+        $(".w-topo", el).setAttribute("aria-expanded", "false");
+      });
+    }
+    els.forEach((el) => $$(".w-corpo a, .w-corpo button", el).forEach((x) => x.tabIndex = el.classList.contains("aberto") ? 0 : -1));
+  }
+  // A tela não rola: a carteira ocupa o espaço entre o título e a barra de abas.
+  const fixo = $(".inicio-fixo");
+  const ajustarAltura = () => {
+    if (!fixo.isConnected) return window.removeEventListener("resize", ajustarAltura);
+    const abas = $(".abas-app")?.offsetHeight || 0;
+    fixo.style.height = Math.max(360, window.innerHeight - fixo.getBoundingClientRect().top - abas - 8) + "px";
+  };
+  window.scrollTo(0, 0);
+  ajustarAltura();
+  window.addEventListener("resize", ajustarAltura);
+  posicionar();
+  requestAnimationFrame(() => caixa.classList.add("animar"));
+  new ResizeObserver(posicionar).observe(caixa);
+  $$("[data-abrir]", caixa).forEach((b) => b.addEventListener("click", () => {
     cartaoAberto = cartaoAberto === b.dataset.abrir ? null : b.dataset.abrir;
-    telaInicio().then(() => window.scrollTo(0, 0));
+    posicionar();
   }));
-  $$("[data-pers]").forEach((b) => b.addEventListener("click", () => personalizarCartao(cards.find((c) => c.fk === b.dataset.pers))));
+  $$("[data-pers]", caixa).forEach((b) => b.addEventListener("click", () => personalizarCartao(cards.find((c) => c.fk === b.dataset.pers))));
 }
 
 async function personalizarCartao(c) {
